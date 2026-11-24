@@ -1,0 +1,429 @@
+package shit.zen.epsilon.modules.impl.render;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import java.awt.Color;
+import java.util.List;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
+import shit.zen.ClientBase;
+import shit.zen.epsilon.util.ColorSetting;
+import shit.zen.event.EventTarget;
+import shit.zen.event.impl.RenderEvent;
+import shit.zen.modules.Category;
+import shit.zen.modules.Module;
+import shit.zen.settings.impl.BooleanSetting;
+import shit.zen.settings.impl.ModeSetting;
+import shit.zen.settings.impl.NumberSetting;
+import shit.zen.utils.render.RenderUtil;
+
+/**
+ * Port of Epsilon's Block Highlight to MC 1.20.1 / OpenZen.
+ * <p>The original queued draw commands into the 26.2 Render3DScheduler; here the targeted block is
+ * drawn directly in {@link RenderEvent} with camera-relative coordinates, as in the other ported
+ * render modules. All six modes, their visibility rules, colours, line width and blur strength are
+ * kept. The scheduler's world-space Gaussian blur does not exist in 1.20.1, so Blur is expressed as
+ * a translucent expanded halo (see the port report).</p>
+ */
+public class EpsilonBlockHighlight extends Module {
+
+    public static EpsilonBlockHighlight INSTANCE;
+
+    private final ModeSetting mode = new ModeSetting("Mode",
+            "Both", "BothSide", "Fill", "FilledSide", "Outline", "OutlinedSide")
+            .withDefault("Outline");
+    private final ColorSetting sideColor = new ColorSetting("Color", new Color(255, 255, 255, 100),
+            () -> this.modeIs("Both", "BothSide", "Fill", "FilledSide"));
+    private final ColorSetting lineColor = new ColorSetting("Line Color", new Color(255, 255, 255, 255),
+            () -> this.modeIs("Both", "BothSide", "Outline", "OutlinedSide"));
+    private final NumberSetting lineWidth = new NumberSetting("Line Width", 2.0, 0.0, 5.0, 0.5);
+    private final BooleanSetting blur = new BooleanSetting("Blur", true);
+    private final NumberSetting blurStrength = new NumberSetting("Blur Strength", 5.0, 0.0, 16.0, 0.5,
+            () -> this.blur.getValue() && this.modeIs("Both", "BothSide", "Fill"));
+
+    public EpsilonBlockHighlight() {
+        super("Block Highlight", Category.RENDER);
+        INSTANCE = this;
+    }
+
+    private boolean modeIs(String... modes) {
+        for (String candidate : modes) {
+            if (this.mode.is(candidate)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @EventTarget
+    public void onRender(RenderEvent event) {
+        if (mc.player == null || mc.level == null || mc.gameRenderer == null || mc.hitResult == null) {
+            return;
+        }
+        HitResult hitResult = mc.hitResult;
+        if (hitResult.getType() != HitResult.Type.BLOCK || !(hitResult instanceof BlockHitResult blockHit)) {
+            return;
+        }
+        Camera camera = mc.gameRenderer.getMainCamera();
+        if (camera == null) {
+            return;
+        }
+
+        Vec3 cameraPos = camera.getPosition();
+        AABB box = new AABB(blockHit.getBlockPos()).move(-cameraPos.x, -cameraPos.y, -cameraPos.z);
+        Direction side = blockHit.getDirection();
+        float thickness = this.lineWidth.getValue().floatValue();
+        PoseStack poseStack = event.poseStack();
+
+        // Snapshot every state this pass mutates so a mid-frame failure cannot
+        // leave the renderer in a broken state for subsequent frames.
+        boolean prevBlend = GL11.glIsEnabled(GL11.GL_BLEND);
+        int prevBlendSrcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+        int prevBlendDstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+        int prevBlendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+        int prevBlendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        boolean prevDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        float prevLineWidth = RenderSystem.getShaderLineWidth();
+        float[] prevShaderColor = RenderSystem.getShaderColor().clone();
+        ShaderInstance prevShader = RenderSystem.getShader();
+
+        BufferBuilder builder = Tesselator.getInstance().getBuilder();
+        try {
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            RenderSystem.disableDepthTest();
+            RenderSystem.disableCull();
+            if (this.mode.is("Both")) {
+                this.drawBlur(poseStack, box);
+                drawFilled(poseStack, box, this.sideColor.getValue());
+                drawOutline(poseStack, box, this.lineColor.getValue(), thickness);
+            } else if (this.mode.is("BothSide")) {
+                this.drawBlur(poseStack, box);
+                drawFilledSide(poseStack, box, side, this.sideColor.getValue());
+                drawOutlineSide(poseStack, box, side, this.lineColor.getValue(), thickness);
+            } else if (this.mode.is("Fill")) {
+                this.drawBlur(poseStack, box);
+                drawFilled(poseStack, box, this.sideColor.getValue());
+            } else if (this.mode.is("FilledSide")) {
+                drawFilledSide(poseStack, box, side, this.sideColor.getValue());
+            } else if (this.mode.is("Outline")) {
+                drawOutline(poseStack, box, this.lineColor.getValue(), thickness);
+            } else if (this.mode.is("OutlinedSide")) {
+                drawOutlineSide(poseStack, box, side, this.lineColor.getValue(), thickness);
+            }
+        } finally {
+            if (builder.building()) {
+                builder.end().release();
+            }
+            RenderSystem.setShaderColor(
+                    prevShaderColor[0], prevShaderColor[1], prevShaderColor[2], prevShaderColor[3]);
+            RenderSystem.setShader(() -> prevShader);
+            RenderSystem.lineWidth(prevLineWidth);
+            if (prevCull) {
+                RenderSystem.enableCull();
+            } else {
+                RenderSystem.disableCull();
+            }
+            if (prevDepthTest) {
+                RenderSystem.enableDepthTest();
+            } else {
+                RenderSystem.disableDepthTest();
+            }
+            if (prevBlend) {
+                RenderSystem.enableBlend();
+            } else {
+                RenderSystem.disableBlend();
+            }
+            RenderSystem.blendFuncSeparate(
+                    prevBlendSrcRgb, prevBlendDstRgb, prevBlendSrcAlpha, prevBlendDstAlpha);
+        }
+    }
+
+    private void drawBlur(PoseStack poseStack, AABB box) {
+        if (!this.blur.getValue()) {
+            return;
+        }
+        Color side = this.sideColor.getValue();
+        double expand = Math.max(0.0, this.blurStrength.getValue().doubleValue() * 0.015);
+        Color halo = new Color(side.getRed(), side.getGreen(), side.getBlue(), Math.max(1, side.getAlpha() / 3));
+        drawFilled(poseStack, box.expandTowards(expand, expand, expand), halo);
+    }
+
+    private static void drawFilled(PoseStack poseStack, AABB box, Color color) {
+        RenderUtil.drawFilledColoredBox(box, poseStack, color, color);
+    }
+
+    private static void drawOutline(PoseStack poseStack, AABB box, Color color, float thickness) {
+        EpsilonRenderLines.boxOutline(poseStack, box, color, thickness);
+    }
+
+    private static void drawFilledSide(PoseStack poseStack, AABB box, Direction side, Color color) {
+        EpsilonRenderLines.faceFill(poseStack, box, side, color);
+    }
+
+    private static void drawOutlineSide(PoseStack poseStack, AABB box, Direction side, Color color,
+                                        float thickness) {
+        EpsilonRenderLines.faceOutline(poseStack, box, side, color, thickness);
+    }
+}
+
+/**
+ * 1.20.1 clamps {@code glLineWidth} to one pixel on core profiles. Epsilon's line pipeline
+ * expands each segment in screen space by its pixel width, so the same is done here with
+ * camera-facing quads. All coordinates are already camera-relative world coordinates.
+ */
+final class EpsilonRenderLines {
+    private static final int[][] BOX_EDGES = {
+            {0, 1}, {1, 2}, {2, 3}, {3, 0},
+            {4, 5}, {5, 6}, {6, 7}, {7, 4},
+            {0, 4}, {1, 5}, {2, 6}, {3, 7}
+    };
+    private static final int[][] FACE_EDGES = {{0, 1}, {1, 2}, {2, 3}, {3, 0}};
+
+    private EpsilonRenderLines() {
+    }
+
+    static void boxOutline(PoseStack poseStack, AABB box, Color color, float width) {
+        if (box == null || !Float.isFinite(width) || width <= 0.0f) {
+            return;
+        }
+        float[] corners = corners(box);
+        float[] segments = new float[BOX_EDGES.length * 6];
+        int index = 0;
+        for (int[] edge : BOX_EDGES) {
+            index = copyPoint(segments, index, corners, edge[0] * 3);
+            index = copyPoint(segments, index, corners, edge[1] * 3);
+        }
+        drawSegments(poseStack, segments, color, width);
+    }
+
+    static void faceOutline(PoseStack poseStack, AABB box, Direction side, Color color, float width) {
+        if (box == null || side == null || !Float.isFinite(width) || width <= 0.0f) {
+            return;
+        }
+        float[] corners = faceCorners(box, side);
+        float[] segments = new float[FACE_EDGES.length * 6];
+        int index = 0;
+        for (int[] edge : FACE_EDGES) {
+            index = copyPoint(segments, index, corners, edge[0] * 3);
+            index = copyPoint(segments, index, corners, edge[1] * 3);
+        }
+        drawSegments(poseStack, segments, color, width);
+    }
+
+    static void faceFill(PoseStack poseStack, AABB box, Direction side, Color color) {
+        if (box != null && side != null) {
+            drawQuads(poseStack, faceCorners(box, side), 12, color);
+        }
+    }
+
+    static void path(PoseStack poseStack, List<Vec3> points, int start, Color color, float width) {
+        if (points == null || !Float.isFinite(width) || width <= 0.0f) {
+            return;
+        }
+        int count = points.size() - start - 1;
+        if (count <= 0) {
+            return;
+        }
+        float[] segments = new float[count * 6];
+        int index = 0;
+        for (int i = start + 1; i < points.size(); i++) {
+            Vec3 from = points.get(i - 1);
+            Vec3 to = points.get(i);
+            segments[index++] = (float) from.x;
+            segments[index++] = (float) from.y;
+            segments[index++] = (float) from.z;
+            segments[index++] = (float) to.x;
+            segments[index++] = (float) to.y;
+            segments[index++] = (float) to.z;
+        }
+        drawSegments(poseStack, segments, color, width);
+    }
+
+    private static int copyPoint(float[] target, int index, float[] source, int from) {
+        target[index] = source[from];
+        target[index + 1] = source[from + 1];
+        target[index + 2] = source[from + 2];
+        return index + 3;
+    }
+
+    private static void drawSegments(PoseStack poseStack, float[] segments, Color color, float width) {
+        if (segments.length < 6 || color.getAlpha() == 0
+                || ClientBase.mc == null || ClientBase.mc.gameRenderer == null) {
+            return;
+        }
+        Camera camera = ClientBase.mc.gameRenderer.getMainCamera();
+        Matrix4f projection = RenderSystem.getProjectionMatrix();
+        if (camera == null || projection == null) {
+            return;
+        }
+        Vector3f look = camera.getLookVector();
+        Vector3f up = camera.getUpVector();
+        if (look == null || up == null) {
+            return;
+        }
+        Vector3f right = new Vector3f(look).cross(up);
+        if (right.lengthSquared() < 1.0E-8f) {
+            return;
+        }
+        right.normalize();
+        float m11 = projection.m11();
+        if (!Float.isFinite(m11) || m11 <= 0.0f) {
+            m11 = 1.0f;
+        }
+        float scale = Math.max(0.0f, width) / (m11 * Math.max(1, ClientBase.mc.getWindow().getScreenHeight()));
+        float[] quads = new float[(segments.length / 6) * 12];
+        Vector3f viewPosition = new Vector3f();
+        Matrix4f view = poseStack.last().pose();
+        int written = 0;
+        for (int i = 0; i + 5 < segments.length; i += 6) {
+            float ax = segments[i];
+            float ay = segments[i + 1];
+            float az = segments[i + 2];
+            float bx = segments[i + 3];
+            float by = segments[i + 4];
+            float bz = segments[i + 5];
+            float dx = bx - ax;
+            float dy = by - ay;
+            float dz = bz - az;
+            float screenX = dx * right.x + dy * right.y + dz * right.z;
+            float screenY = dx * up.x + dy * up.y + dz * up.z;
+            float lengthSquared = screenX * screenX + screenY * screenY;
+            if (lengthSquared < 1.0E-10f) {
+                continue;
+            }
+            float inverse = 1.0f / (float) Math.sqrt(lengthSquared);
+            float px = -screenY * inverse;
+            float py = screenX * inverse;
+            float offsetX = right.x * px + up.x * py;
+            float offsetY = right.y * px + up.y * py;
+            float offsetZ = right.z * px + up.z * py;
+            view.transformPosition(ax, ay, az, viewPosition);
+            float depthA = Math.max(0.05f, -viewPosition.z);
+            view.transformPosition(bx, by, bz, viewPosition);
+            float depthB = Math.max(0.05f, -viewPosition.z);
+            float halfA = scale * depthA;
+            float halfB = scale * depthB;
+            quads[written++] = ax + offsetX * halfA;
+            quads[written++] = ay + offsetY * halfA;
+            quads[written++] = az + offsetZ * halfA;
+            quads[written++] = bx + offsetX * halfB;
+            quads[written++] = by + offsetY * halfB;
+            quads[written++] = bz + offsetZ * halfB;
+            quads[written++] = bx - offsetX * halfB;
+            quads[written++] = by - offsetY * halfB;
+            quads[written++] = bz - offsetZ * halfB;
+            quads[written++] = ax - offsetX * halfA;
+            quads[written++] = ay - offsetY * halfA;
+            quads[written++] = az - offsetZ * halfA;
+        }
+        if (written > 0) {
+            drawQuads(poseStack, quads, written, color);
+        }
+    }
+
+    private static void drawQuads(PoseStack poseStack, float[] vertices, int count, Color color) {
+        if (count < 12 || color.getAlpha() == 0) {
+            return;
+        }
+        Matrix4f matrix = poseStack.last().pose();
+        BufferBuilder builder = Tesselator.getInstance().getBuilder();
+        boolean prevBlend = GL11.glIsEnabled(GL11.GL_BLEND);
+        int prevBlendSrcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+        int prevBlendDstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+        int prevBlendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+        int prevBlendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        float[] prevShaderColor = RenderSystem.getShaderColor().clone();
+        ShaderInstance prevShader = RenderSystem.getShader();
+        try {
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            float r = color.getRed() / 255.0f;
+            float g = color.getGreen() / 255.0f;
+            float b = color.getBlue() / 255.0f;
+            float a = color.getAlpha() / 255.0f;
+            for (int i = 0; i + 11 < count; i += 12) {
+                emit(builder, matrix, vertices, i, r, g, b, a);
+                emit(builder, matrix, vertices, i + 3, r, g, b, a);
+                emit(builder, matrix, vertices, i + 6, r, g, b, a);
+                emit(builder, matrix, vertices, i + 9, r, g, b, a);
+            }
+            BufferUploader.drawWithShader(builder.end());
+        } finally {
+            if (builder.building()) {
+                builder.end().release();
+            }
+            RenderSystem.setShader(() -> prevShader);
+            RenderSystem.setShaderColor(prevShaderColor[0], prevShaderColor[1],
+                    prevShaderColor[2], prevShaderColor[3]);
+            if (prevBlend) {
+                RenderSystem.enableBlend();
+            } else {
+                RenderSystem.disableBlend();
+            }
+            RenderSystem.blendFuncSeparate(
+                    prevBlendSrcRgb, prevBlendDstRgb, prevBlendSrcAlpha, prevBlendDstAlpha);
+        }
+    }
+
+    private static void emit(BufferBuilder builder, Matrix4f matrix, float[] vertices, int offset,
+                             float r, float g, float b, float a) {
+        builder.vertex(matrix, vertices[offset], vertices[offset + 1], vertices[offset + 2])
+                .color(r, g, b, a).endVertex();
+    }
+
+    private static float[] corners(AABB box) {
+        float minX = (float) box.minX;
+        float minY = (float) box.minY;
+        float minZ = (float) box.minZ;
+        float maxX = (float) box.maxX;
+        float maxY = (float) box.maxY;
+        float maxZ = (float) box.maxZ;
+        return new float[]{
+                minX, minY, minZ, maxX, minY, minZ, maxX, minY, maxZ, minX, minY, maxZ,
+                minX, maxY, minZ, maxX, maxY, minZ, maxX, maxY, maxZ, minX, maxY, maxZ
+        };
+    }
+
+    private static float[] faceCorners(AABB box, Direction side) {
+        float minX = (float) box.minX;
+        float minY = (float) box.minY;
+        float minZ = (float) box.minZ;
+        float maxX = (float) box.maxX;
+        float maxY = (float) box.maxY;
+        float maxZ = (float) box.maxZ;
+        boolean positive = side.getAxisDirection() == Direction.AxisDirection.POSITIVE;
+        return switch (side.getAxis()) {
+            case X -> {
+                float x = positive ? maxX : minX;
+                yield new float[]{x, minY, minZ, x, minY, maxZ, x, maxY, maxZ, x, maxY, minZ};
+            }
+            case Y -> {
+                float y = positive ? maxY : minY;
+                yield new float[]{minX, y, minZ, maxX, y, minZ, maxX, y, maxZ, minX, y, maxZ};
+            }
+            case Z -> {
+                float z = positive ? maxZ : minZ;
+                yield new float[]{minX, minY, z, maxX, minY, z, maxX, maxY, z, minX, maxY, z};
+            }
+        };
+    }
+}

@@ -1,0 +1,102 @@
+package net.minecraft.world.level.block;
+
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.cauldron.CauldronInteraction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.pathfinder.PathComputationType;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+public abstract class AbstractCauldronBlock extends Block {
+   private static final int SIDE_THICKNESS = 2;
+   private static final int LEG_WIDTH = 4;
+   private static final int LEG_HEIGHT = 3;
+   private static final int LEG_DEPTH = 2;
+   protected static final int FLOOR_LEVEL = 4;
+   private static final VoxelShape INSIDE = box(2.0, 4.0, 2.0, 14.0, 16.0, 14.0);
+   protected static final VoxelShape SHAPE = Shapes.join(
+      Shapes.block(),
+      Shapes.or(box(0.0, 0.0, 4.0, 16.0, 3.0, 12.0), box(4.0, 0.0, 0.0, 12.0, 3.0, 16.0), box(2.0, 0.0, 2.0, 14.0, 3.0, 14.0), INSIDE),
+      BooleanOp.ONLY_FIRST
+   );
+   private final Map<Item, CauldronInteraction> interactions;
+
+   public AbstractCauldronBlock(BlockBehaviour.Properties p_151946_, Map<Item, CauldronInteraction> p_151947_) {
+      super(p_151946_);
+      this.interactions = p_151947_;
+   }
+
+   protected double getContentHeight(BlockState p_151948_) {
+      return 0.0;
+   }
+
+   protected boolean isEntityInsideContent(BlockState p_151980_, BlockPos p_151981_, Entity p_151982_) {
+      return p_151982_.getY() < p_151981_.getY() + this.getContentHeight(p_151980_) && p_151982_.getBoundingBox().maxY > p_151981_.getY() + 0.25;
+   }
+
+   @Override
+   public InteractionResult use(
+      BlockState p_151969_, Level p_151970_, BlockPos p_151971_, Player p_151972_, InteractionHand p_151973_, BlockHitResult p_151974_
+   ) {
+      ItemStack $$6 = p_151972_.getItemInHand(p_151973_);
+      CauldronInteraction $$7 = this.interactions.get($$6.getItem());
+      return $$7.interact(p_151969_, p_151970_, p_151971_, p_151972_, p_151973_, $$6);
+   }
+
+   @Override
+   public VoxelShape getShape(BlockState p_151964_, BlockGetter p_151965_, BlockPos p_151966_, CollisionContext p_151967_) {
+      return SHAPE;
+   }
+
+   @Override
+   public VoxelShape getInteractionShape(BlockState p_151955_, BlockGetter p_151956_, BlockPos p_151957_) {
+      return INSIDE;
+   }
+
+   @Override
+   public boolean hasAnalogOutputSignal(BlockState p_151986_) {
+      return true;
+   }
+
+   @Override
+   public boolean isPathfindable(BlockState p_151959_, BlockGetter p_151960_, BlockPos p_151961_, PathComputationType p_151962_) {
+      return false;
+   }
+
+   public abstract boolean isFull(BlockState p_151984_);
+
+   @Override
+   public void tick(BlockState p_220702_, ServerLevel p_220703_, BlockPos p_220704_, RandomSource p_220705_) {
+      BlockPos $$4 = PointedDripstoneBlock.findStalactiteTipAboveCauldron(p_220703_, p_220704_);
+      if ($$4 != null) {
+         Fluid $$5 = PointedDripstoneBlock.getCauldronFillFluidType(p_220703_, $$4);
+         if ($$5 != Fluids.EMPTY && this.canReceiveStalactiteDrip($$5)) {
+            this.receiveStalactiteDrip(p_220702_, p_220703_, p_220704_, $$5);
+         }
+      }
+   }
+
+   protected boolean canReceiveStalactiteDrip(Fluid p_151983_) {
+      return false;
+   }
+
+   protected void receiveStalactiteDrip(BlockState p_151975_, Level p_151976_, BlockPos p_151977_, Fluid p_151978_) {
+   }
+}
