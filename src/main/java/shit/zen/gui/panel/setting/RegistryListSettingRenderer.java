@@ -177,11 +177,12 @@ public final class RegistryListSettingRenderer extends ClientBase implements Set
         POPUP.open();
     }
 
-    private static <T> boolean accepts(RegistryListSetting<T> setting, T entry) {
+    @SuppressWarnings("unchecked")
+    private static boolean accepts(RegistryListSetting<?> setting, Object entry) {
         if (entry == null) {
             return false;
         }
-        Predicate<T> filter = setting.getFilter();
+        Predicate<Object> filter = (Predicate<Object>) setting.getFilter();
         return filter == null || filter.test(entry);
     }
 
