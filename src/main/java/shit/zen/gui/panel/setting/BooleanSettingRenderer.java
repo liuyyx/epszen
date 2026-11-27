@@ -1,11 +1,11 @@
 package shit.zen.gui.panel.setting;
 
-import java.awt.Color;
 import java.util.HashMap;
 import java.util.Map;
 
 import net.minecraft.client.gui.GuiGraphics;
 import shit.zen.ClientBase;
+import shit.zen.epsilon.gui.EpsilonGuiTheme;
 import shit.zen.gui.PanelClickGui;
 import shit.zen.render.FontPresets;
 import shit.zen.render.FontRenderer;
@@ -23,14 +23,15 @@ import shit.zen.utils.render.RenderUtil;
  * and the 20px state layer stay crisp at every panel scale.</p>
  */
 public class BooleanSettingRenderer extends ClientBase implements SettingRenderer {
-    private static final int TRACK_OFF = new Color(54, 52, 59, 255).getRGB();
-    private static final int TRACK_ON = new Color(208, 188, 255, 255).getRGB();
-    private static final int OUTLINE = new Color(147, 143, 153, 180).getRGB();
-    private static final int OUTLINE_HOVER = new Color(230, 224, 233, 168).getRGB();
-    private static final int KNOB_OFF = new Color(147, 143, 153, 255).getRGB();
-    private static final int KNOB_ON = new Color(56, 30, 114, 255).getRGB();
-    private static final int TEXT_PRIMARY = new Color(230, 224, 233, 255).getRGB();
-    private static final int TEXT_GLOW = new Color(230, 224, 233, 60).getRGB();
+    // 每次绘制读取主题，applyPreset 后颜色即时同步；数值与源 MD3 调色板一致。
+    private static int trackOff() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.SURFACE_CONTAINER_HIGHEST, 255).getRGB(); }
+    private static int trackOn() { return EpsilonGuiTheme.PRIMARY_ARGB; }
+    private static int outline() { return EpsilonGuiTheme.OUTLINE_ARGB; }
+    private static int outlineHover() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, 168).getRGB(); }
+    private static int knobOff() { return EpsilonGuiTheme.TEXT_MUTED_ARGB; }
+    private static int knobOn() { return EpsilonGuiTheme.ON_PRIMARY_ARGB; }
+    private static int textPrimary() { return EpsilonGuiTheme.TEXT_PRIMARY_ARGB; }
+    private static int textGlow() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, 60).getRGB(); }
 
     private static final float ROW_HEIGHT = 24.0f;
     private static final float SWITCH_WIDTH = 26.0f;
@@ -66,13 +67,13 @@ public class BooleanSettingRenderer extends ClientBase implements SettingRendere
         FontRenderer nameFont = FontPresets.epsilonDefault(Math.max(6.0f, 13.0f * scale));
         float nameY = y + (rowHeight - nameFont.getMetrics().capHeight()) * 0.5f;
         TextGlow.drawGlowText(booleanSetting.getName(), x, nameY, nameFont,
-                withAlpha(TEXT_PRIMARY, alpha), withAlpha(TEXT_GLOW, alpha), 4.0f * scale);
+                withAlpha(textPrimary(), alpha), withAlpha(textGlow(), alpha), 4.0f * scale);
 
         float radius = switchHeight * 0.5f;
-        int trackColor = lerpArgb(TRACK_OFF, TRACK_ON, toggle);
+        int trackColor = lerpArgb(trackOff(), trackOn(), toggle);
         if (toggle < 0.99f) {
             int outlineWidth = Math.max(1, Math.round(scale));
-            int outlineColor = lerpArgb(OUTLINE, OUTLINE_HOVER, hover);
+            int outlineColor = lerpArgb(outline(), outlineHover(), hover);
             rounded(guiGraphics, switchX, switchY, switchWidth, switchHeight, radius,
                     withAlpha(outlineColor, alpha * (1.0f - toggle)));
             rounded(guiGraphics, switchX + outlineWidth, switchY + outlineWidth,
@@ -96,11 +97,11 @@ public class BooleanSettingRenderer extends ClientBase implements SettingRendere
             int layerSize = Math.max(1, dim(STATE_LAYER, scale));
             rounded(guiGraphics, knobCenterX - layerSize * 0.5f, knobCenterY - layerSize * 0.5f,
                     layerSize, layerSize, layerSize * 0.5f,
-                    withAlpha(TEXT_PRIMARY, alpha * hover * (18.0f / 255.0f)));
+                    withAlpha(textPrimary(), alpha * hover * (18.0f / 255.0f)));
         }
         rounded(guiGraphics, knobCenterX - knobSize * 0.5f, knobCenterY - knobSize * 0.5f,
                 knobSize, knobSize, knobSize * 0.5f,
-                withAlpha(lerpArgb(KNOB_OFF, KNOB_ON, toggle), alpha));
+                withAlpha(lerpArgb(knobOff(), knobOn(), toggle), alpha));
         return rowHeight;
     }
 

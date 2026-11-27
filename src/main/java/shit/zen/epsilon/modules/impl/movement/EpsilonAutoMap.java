@@ -36,10 +36,10 @@ import java.util.Objects;
 /**
  * 1.20.1 port of Epsilon's Auto Map module.
  *
- * <p>Epsilon delegates elytra handling to ElytraFly's Pitch40 mode, which does not
- * exist in OpenZen. The pitch/takeoff/firework control required by Auto Map is
- * therefore implemented locally with 1.20.1 APIs. Module custom-state hooks do not
- * exist either, so the spiral route is persisted in a module-owned JSON file.</p>
+ * <p>Epsilon delegates elytra handling to ElytraFly's Pitch40 mode: Auto Map
+ * captures that module's state once, drives it through applyPitch40Control, and
+ * restores it on disable. The route spiral is kept locally and persisted in a
+ * module-owned JSON file because module custom-state hooks do not exist here.</p>
  */
 public class EpsilonAutoMap extends Module {
 
@@ -106,6 +106,8 @@ public class EpsilonAutoMap extends Module {
     private Float appliedPitch;
     private boolean rotationOwned;
 
+    private EpsilonElytraFly.Pitch40ControlState restorePitch40State;
+
     public EpsilonAutoMap() {
         super("Auto Map", Category.MOVEMENT);
         INSTANCE = this;
@@ -123,6 +125,12 @@ public class EpsilonAutoMap extends Module {
 
     @Override
     public void onDisable() {
+        // Restore the ElytraFly settings we borrowed, including its enabled state.
+        EpsilonElytraFly elytraFly = EpsilonElytraFly.INSTANCE;
+        if (elytraFly != null && restorePitch40State != null) {
+            elytraFly.restorePitch40Control(restorePitch40State);
+            restorePitch40State = null;
+        }
         super.onDisable();
         clearRotationIfOwned();
         initializedInWorld = false;
@@ -202,6 +210,17 @@ public class EpsilonAutoMap extends Module {
 
     private void syncFlightControl() {
         updateTakeoffTarget(false);
+
+        EpsilonElytraFly elytraFly = EpsilonElytraFly.INSTANCE;
+        if (elytraFly != null) {
+            if (restorePitch40State == null) {
+                restorePitch40State = elytraFly.capturePitch40ControlState();
+            }
+            elytraFly.applyPitch40Control(autoLaunch.getValue(),
+                    autoLaunch.getValue() && takeoffFirework.getValue(), -128.0,
+                    activeTakeoffTargetHeight, yawTo(currentTarget()));
+        }
+
         updateFlight();
     }
 

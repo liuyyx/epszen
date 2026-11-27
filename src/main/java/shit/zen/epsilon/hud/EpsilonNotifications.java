@@ -26,12 +26,14 @@ import shit.zen.settings.impl.BooleanSetting;
 import shit.zen.settings.impl.ModeSetting;
 import shit.zen.settings.impl.NumberSetting;
 import shit.zen.utils.render.ColorUtil;
+import shit.zen.utils.render.RenderUtil;
 
 /**
  * Port of Epsilon's Notifications HUD element to MC 1.20.1.
  *
- * <p>Epsilon's Lumin render graph, UiTree scopes, icon font and backdrop blur
- * shader do not exist here. The three notification styles are drawn with
+ * <p>Epsilon's Lumin render graph, UiTree scopes and icon font do not exist here;
+ * its backdrop blur shader is replaced by {@link RenderUtil#drawBlurredRect}.
+ * The three notification styles are drawn with
  * {@link DrawContext} primitives and {@link FontRenderer} metrics through
  * {@link GlRenderEvent}; animation timings, geometry and text fitting follow
  * the original implementation.</p>
@@ -73,6 +75,10 @@ public class EpsilonNotifications extends HudElement {
 
     public final ColorSetting quantumBackgroundColor = new ColorSetting("Background Color", new Color(0, 0, 0, 50),
             () -> this.style.is("Quantum"));
+    public final BooleanSetting quantumBackgroundBlur = new BooleanSetting("Background Blur", true,
+            () -> this.style.is("Quantum"));
+    public final NumberSetting quantumBlurStrength = new NumberSetting("Blur Strength", 5.0, 1.0, 20.0, 1.0,
+            () -> this.style.is("Quantum") && this.quantumBackgroundBlur.getValue());
 
     public final NumberSetting quantumDisplayTime = new NumberSetting("Quantum Display Time", 5000, 500, 10000, 100,
             () -> this.style.is("Quantum"));
@@ -84,6 +90,10 @@ public class EpsilonNotifications extends HudElement {
     public final ColorSetting quantumShadowColor = new ColorSetting("Shadow Color", new Color(255, 255, 255, 110),
             () -> this.style.is("Quantum") && this.quantumDropShadow.getValue());
 
+    public final BooleanSetting akarinBackgroundBlur = new BooleanSetting("Akarin Background Blur", true,
+            () -> this.style.is("Akarin"));
+    public final NumberSetting akarinBlurStrength = new NumberSetting("Akarin Blur Strength", 15.0, 1.0, 30.0, 1.0,
+            () -> this.style.is("Akarin") && this.akarinBackgroundBlur.getValue());
     public final NumberSetting akarinDisplayTime = new NumberSetting("Akarin Display Time", 800, 500, 10000, 100,
             () -> this.style.is("Akarin"));
     public final NumberSetting akarinBackgroundAlpha = new NumberSetting("Akarin Background Alpha", 80, 0, 255, 1,
@@ -244,26 +254,33 @@ public class EpsilonNotifications extends HudElement {
         float direction = horizontalAnchor == HorizontalAnchor.LEFT ? -1.0f : 1.0f;
         float actualX = boundsX + direction * (1.0f - eased) * (width + QUANTUM_SLIDE_MARGIN * s);
         int alpha = Math.round(255.0f * eased);
-        float radius = QUANTUM_RADIUS * s;
-
+        float radius = Math.max(0.0f, QUANTUM_RADIUS * s);
+        float safeWidth = Math.max(0.0f, width);
+        float safeHeight = Math.max(0.0f, height);
+        float blurStrength = Math.max(0.0f, this.quantumBlurStrength.getValue().floatValue());
+        if (this.quantumBackgroundBlur.getValue() && blurStrength > 0.0f
+                && safeWidth > 0.0f && safeHeight > 0.0f) {
+            RenderUtil.drawBlurredRect(context.getPoseStack(), actualX, y, safeWidth, safeHeight, radius,
+                    blurStrength, 1.0f, 0xFFFFFFFF);
+        }
         if (this.quantumDropShadow.getValue()) {
             // The source shadow is centred on the toast and extends one blur radius on every side.
-            context.drawBlurredRoundedRect(RoundedRectangle.ofXYWHR(actualX, y, width, height, radius),
-                    0.0f, 0.0f, 2.0f * this.quantumShadowBlur.getValue().floatValue() * s, 0.0f,
+            context.drawBlurredRoundedRect(RoundedRectangle.ofXYWHR(actualX, y, safeWidth, safeHeight, radius),
+                    0.0f, 0.0f, Math.max(0.0f, 2.0f * this.quantumShadowBlur.getValue().floatValue() * s), 0.0f,
                     this.quantumShadowColor.getValue().getRGB());
         }
-        context.drawRoundedRect(RoundedRectangle.ofXYWHR(actualX, y, width, height, radius),
+        context.drawRoundedRect(RoundedRectangle.ofXYWHR(actualX, y, safeWidth, safeHeight, radius),
                 fill(withAlpha(this.quantumBackgroundColor.getValue().getRGB(), eased)));
 
         float iconSize = QUANTUM_ICON_SIZE * s;
         float iconX = actualX + QUANTUM_PADDING * s;
-        float iconY = y + (height - iconSize) * 0.5f;
+        float iconY = y + (safeHeight - iconSize) * 0.5f;
         drawQuantumIcon(context, entry.getMode(), iconX, iconY, iconSize, alpha);
 
         float contentX = iconX + iconSize + QUANTUM_CONTENT_GAP * s;
-        float contentRight = actualX + width - QUANTUM_PADDING * s;
+        float contentRight = actualX + safeWidth - QUANTUM_PADDING * s;
         context.save();
-        context.clip(Rectangle.ofXYWH(actualX, y, width, height));
+        context.clip(Rectangle.ofXYWH(actualX, y, safeWidth, safeHeight));
         quantumContent(context, entry, contentX, contentRight, y, height, s, getFontScale(), alpha);
         context.restore();
     }
@@ -423,9 +440,16 @@ public class EpsilonNotifications extends HudElement {
         float direction = horizontalAnchor == HorizontalAnchor.LEFT ? -1.0f : 1.0f;
         float actualX = boundsX + direction * (1.0f - eased) * (width + AKARIN_SLIDE_MARGIN * s);
         int alpha = Math.round(255.0f * eased);
-        float radius = this.akarinRadius.getValue().floatValue() * s;
-
-        context.drawRoundedRect(RoundedRectangle.ofXYWHR(actualX, y, width, height, radius),
+        float radius = Math.max(0.0f, this.akarinRadius.getValue().floatValue() * s);
+        float safeWidth = Math.max(0.0f, width);
+        float safeHeight = Math.max(0.0f, height);
+        float blurStrength = Math.max(0.0f, this.akarinBlurStrength.getValue().floatValue() * Math.max(0.0f, s));
+        if (this.akarinBackgroundBlur.getValue() && blurStrength > 0.0f
+                && safeWidth > 0.0f && safeHeight > 0.0f) {
+            RenderUtil.drawBlurredRect(context.getPoseStack(), actualX, y, safeWidth, safeHeight, radius,
+                    blurStrength, 1.0f, 0xFFFFFFFF);
+        }
+        context.drawRoundedRect(RoundedRectangle.ofXYWHR(actualX, y, safeWidth, safeHeight, radius),
                 fill(ColorUtil.fromARGB(8, 12, 22,
                         Math.round(this.akarinBackgroundAlpha.getValue().floatValue() * eased))));
 
@@ -450,7 +474,7 @@ public class EpsilonNotifications extends HudElement {
         drawText(context, "Module", textX, y + 4.5f * s, titleScale,
                 ColorUtil.fromARGB(244, 246, 250, alpha));
         context.save();
-        context.clip(Rectangle.ofXYWH(actualX, y, width, height));
+        context.clip(Rectangle.ofXYWH(actualX, y, safeWidth, safeHeight));
         drawText(context, akarinStatusText(entry), textX, y + 15.5f * s, statusScale,
                 ColorUtil.fromARGB(244, 246, 250, Math.round(alpha * (160.0f / 255.0f))));
         context.restore();

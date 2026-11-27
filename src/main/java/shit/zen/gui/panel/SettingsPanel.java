@@ -23,26 +23,28 @@ import shit.zen.utils.render.RenderUtil;
 
 /**
  * Epsilon 26.2 gui/panel/view/ModuleDetailPanel + gui/panel/component/SettingRow
- * 的 1.20.1 实现：标题与模块开关头部、MD3 圆角设置行卡片、惯性滚动与 2.5px
- * 滚动条。设置控件始终由 {@link SettingRendererRegistry} 绘制，输入亦由它分发。
+ * 的 1.20.1 实现：标题 + 36px 头部卡（键位、绑定模式提示、模块开关）+ MD3 圆角
+ * 设置行卡片、惯性滚动与 2.5px 滚动条。设置控件始终由 {@link SettingRendererRegistry}
+ * 绘制，输入亦由它分发。
  */
 public class SettingsPanel extends ClientBase {
 
     public enum AnimationState { NONE, FADE_IN, FADE_OUT, SWITCHING }
 
-    // MD3 palette，直接取自移植版 EpsilonGuiTheme。
-    private static final int SURFACE_DIM = EpsilonGuiTheme.SURFACE_DIM_ARGB;
-    private static final int SURFACE_CONTAINER = EpsilonGuiTheme.SURFACE_CONTAINER_ARGB;
-    private static final int SURFACE_CONTAINER_HIGH = EpsilonGuiTheme.SURFACE_CONTAINER_HIGH_ARGB;
-    private static final int SURFACE_CONTAINER_HIGHEST = EpsilonGuiTheme.SURFACE_CONTAINER_HIGHEST_ARGB;
-    private static final int PRIMARY = EpsilonGuiTheme.PRIMARY_ARGB;
-    private static final int ON_PRIMARY = EpsilonGuiTheme.ON_PRIMARY_ARGB;
-    private static final int OUTLINE = EpsilonGuiTheme.OUTLINE_ARGB;
-    private static final int TEXT_PRIMARY = EpsilonGuiTheme.TEXT_PRIMARY_ARGB;
-    private static final int TEXT_SECONDARY = EpsilonGuiTheme.TEXT_SECONDARY_ARGB;
-    private static final int TEXT_MUTED = EpsilonGuiTheme.TEXT_MUTED_ARGB;
-    private static final int SCROLLBAR_IDLE = EpsilonGuiTheme.OUTLINE_SOFT_ARGB;
-    private static final int SCROLLBAR_THUMB = EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.PRIMARY, 190).getRGB();
+    // 颜色在每次绘制时从 EpsilonGuiTheme 读取，applyPreset 后即时生效。
+    private static int surfaceDim() { return EpsilonGuiTheme.SURFACE_DIM_ARGB; }
+    private static int surfaceContainer() { return EpsilonGuiTheme.SURFACE_CONTAINER_ARGB; }
+    private static int surfaceContainerHigh() { return EpsilonGuiTheme.SURFACE_CONTAINER_HIGH_ARGB; }
+    private static int surfaceContainerHighest() { return EpsilonGuiTheme.SURFACE_CONTAINER_HIGHEST_ARGB; }
+    private static int primary() { return EpsilonGuiTheme.PRIMARY_ARGB; }
+    private static int onPrimary() { return EpsilonGuiTheme.ON_PRIMARY_ARGB; }
+    private static int onSecondaryContainer() { return EpsilonGuiTheme.ON_SECONDARY_CONTAINER_ARGB; }
+    private static int outline() { return EpsilonGuiTheme.OUTLINE_ARGB; }
+    private static int textPrimary() { return EpsilonGuiTheme.TEXT_PRIMARY_ARGB; }
+    private static int textSecondary() { return EpsilonGuiTheme.TEXT_SECONDARY_ARGB; }
+    private static int textMuted() { return EpsilonGuiTheme.TEXT_MUTED_ARGB; }
+    private static int scrollbarIdle() { return EpsilonGuiTheme.OUTLINE_SOFT_ARGB; }
+    private static int scrollbarThumb() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.PRIMARY, 190).getRGB(); }
 
     // 尺寸：源 SettingRow 的行高/圆角/inset 与 ModuleDetailPanel 的视口/滚动条规则。
     private static final float SECTION_RADIUS = EpsilonGuiTheme.SECTION_RADIUS;
@@ -53,7 +55,10 @@ public class SettingsPanel extends ClientBase {
     private static final float VIEWPORT_INSET = EpsilonGuiTheme.INNER_PADDING;
     private static final float HEADER_TOP = 78.0f;
     private static final float HEADER_CARD_Y = 42.0f;
-    private static final float HEADER_CARD_HEIGHT = 30.0f;
+    private static final float HEADER_CARD_HEIGHT = 36.0f;
+    private static final float HEADER_CONTENT_INSET = 8.0f;
+    private static final float CONTROL_GAP = 6.0f;
+    private static final float BIND_HINT_WIDTH = 72.0f;
     private static final float VIEWPORT_BOTTOM_PADDING = 8.0f;
     private static final float SWITCH_WIDTH = EpsilonGuiTheme.SWITCH_WIDTH;
     private static final float SWITCH_HEIGHT = EpsilonGuiTheme.SWITCH_HEIGHT;
@@ -99,6 +104,9 @@ public class SettingsPanel extends ClientBase {
     private float keybindY = 0.0f;
     private float keybindWidth = 0.0f;
     private float keybindHeight = 0.0f;
+    private float bindHintX = 0.0f;
+    private float bindHintY = 0.0f;
+    private float bindHintWidth = 0.0f;
     private float switchX = 0.0f;
     private float switchY = 0.0f;
 
@@ -159,7 +167,7 @@ public class SettingsPanel extends ClientBase {
         float a = clamp01(alpha);
         RenderUtil.drawRoundedRect(guiGraphics.pose(), this.panelX, this.panelY,
                 Math.max(0.0f, this.panelWidth), Math.max(0.0f, this.panelHeight),
-                Math.max(0.0f, SECTION_RADIUS * s), withAlpha(SURFACE_DIM, a));
+                Math.max(0.0f, SECTION_RADIUS * s), withAlpha(surfaceDim(), a));
         if (this.panelWidth <= 0 || this.panelHeight <= 0) {
             return;
         }
@@ -168,7 +176,7 @@ public class SettingsPanel extends ClientBase {
         if (titleModule == null) {
             FontRenderer emptyFont = FontPresets.epsilonDefault(12.0f * s);
             GlHelper.drawText("No Module", this.panelX + 10.0f * s, this.panelY + 10.0f * s,
-                    emptyFont, withAlpha(TEXT_MUTED, a));
+                    emptyFont, withAlpha(textMuted(), a));
             return;
         }
         this.renderHeader(guiGraphics, titleModule, mouseX, mouseY, s, a);
@@ -190,10 +198,10 @@ public class SettingsPanel extends ClientBase {
         FontRenderer titleFont = FontPresets.epsilonDefault(17.0f * s);
         float titleX = this.panelX + 10.0f * s;
         float titleY = this.panelY + 6.0f * s;
-        int titleColor = withAlpha(TEXT_PRIMARY, a);
+        int titleColor = withAlpha(textPrimary(), a);
         if (module.isEnabled()) {
             TextGlow.drawGlowText(module.getName(), titleX, titleY, titleFont, titleColor,
-                    withAlpha(PRIMARY, (90.0f / 255.0f) * a), 10.0f * s);
+                    withAlpha(primary(), (90.0f / 255.0f) * a), 10.0f * s);
         } else {
             GlHelper.drawText(module.getName(), titleX, titleY, titleFont, titleColor);
         }
@@ -202,19 +210,35 @@ public class SettingsPanel extends ClientBase {
         String description = category == null ? module.getName() : category.displayName;
         drawEllipsized(guiGraphics, description, titleX, this.panelY + 27.0f * s,
                 Math.max(0.0f, this.panelWidth - 20.0f * s),
-                FontPresets.epsilonDefault(10.5f * s), withAlpha(TEXT_SECONDARY, a));
+                FontPresets.epsilonDefault(10.5f * s), withAlpha(textSecondary(), a));
 
         float cardX = this.panelX + VIEWPORT_INSET * s;
         float cardY = this.panelY + HEADER_CARD_Y * s;
         float cardWidth = Math.max(0.0f, this.panelWidth - 2.0f * VIEWPORT_INSET * s);
         float cardHeight = Math.max(0.0f, HEADER_CARD_HEIGHT * s);
         RenderUtil.drawRoundedRect(guiGraphics.pose(), cardX, cardY, cardWidth, cardHeight,
-                Math.max(0.0f, CARD_RADIUS * s), withAlpha(SURFACE_CONTAINER, a));
+                Math.max(0.0f, CARD_RADIUS * s), withAlpha(surfaceContainer(), a));
 
-        this.drawKeybindChip(guiGraphics, module, cardX, cardY, cardHeight, mouseX, mouseY, s, a);
+        float contentInset = Math.max(0.0f, HEADER_CONTENT_INSET * s);
+        float gap = Math.max(0.0f, CONTROL_GAP * s);
+        float switchWidth = Math.max(0.0f, SWITCH_WIDTH * s);
+        float switchHeight = Math.max(0.0f, SWITCH_HEIGHT * s);
+        float available = Math.max(0.0f, cardWidth - contentInset * 2.0f - gap * 2.0f - switchWidth);
+        float hintWidth = Math.min(Math.max(0.0f, BIND_HINT_WIDTH * s), available);
+        float keybindMaxWidth = Math.max(0.0f, available - hintWidth);
 
-        this.switchX = cardX + cardWidth - 31.0f * s;
-        this.switchY = cardY + (cardHeight - SWITCH_HEIGHT * s) / 2.0f;
+        // 源卡片的 Toggle/Hold 绑定模式与 Hidden 开关依赖 Module.BindMode / isHidden()，
+        // 本工程的 Module 没有这些 API，故不绘制无效的 Hidden 控件；绑定模式仅作状态提示，
+        // 真正可交互的是键位 chip 与模块开关。
+        this.bindHintX = cardX + cardWidth - contentInset - switchWidth - gap - hintWidth;
+        this.bindHintY = cardY + Math.max(0.0f, (cardHeight - EpsilonGuiTheme.CONTROL_HEIGHT * s) * 0.5f);
+        this.bindHintWidth = hintWidth;
+        this.drawKeybindChip(guiGraphics, module, cardX + contentInset, cardY, cardHeight,
+                keybindMaxWidth, mouseX, mouseY, s, a);
+        this.drawBindHint(guiGraphics, s, a);
+
+        this.switchX = cardX + cardWidth - contentInset - switchWidth;
+        this.switchY = cardY + Math.max(0.0f, (cardHeight - switchHeight) * 0.5f);
         boolean overSwitch = isPointInRect(mouseX, mouseY, this.switchX - 2.0f * s,
                 this.switchY - 2.0f * s, SWITCH_WIDTH * s + 4.0f * s, SWITCH_HEIGHT * s + 4.0f * s);
         this.toggleHoverAlpha = animate(this.toggleHoverAlpha, overSwitch ? 1.0f : 0.0f, 0.3f);
@@ -224,28 +248,78 @@ public class SettingsPanel extends ClientBase {
     }
 
     private void drawKeybindChip(GuiGraphics guiGraphics, Module module, float cardX, float cardY,
-                                 float cardHeight, int mouseX, int mouseY, float s, float a) {
+                                 float cardHeight, float maxWidth, int mouseX, int mouseY,
+                                 float s, float a) {
         FontRenderer chipFont = FontPresets.epsilonDefault(11.0f * s);
         String bindName = module.getBind().getName();
         if (bindName == null || bindName.isEmpty()) {
             bindName = "None";
         }
         float textWidth = GlHelper.getStringWidth(bindName, chipFont);
-        this.keybindWidth = Math.max(56.0f * s, Math.min(120.0f * s, textWidth + 16.0f * s));
-        this.keybindHeight = Math.max(0.0f, 18.0f * s);
-        this.keybindX = cardX + 8.0f * s;
-        this.keybindY = cardY + (cardHeight - this.keybindHeight) / 2.0f;
+        float preferred = Math.max(56.0f * s, Math.min(120.0f * s, textWidth + 16.0f * s));
+        this.keybindWidth = Math.max(0.0f, Math.min(preferred, maxWidth));
+        this.keybindHeight = Math.max(0.0f, Math.min(18.0f * s, cardHeight));
+        this.keybindX = cardX;
+        this.keybindY = cardY + Math.max(0.0f, (cardHeight - this.keybindHeight) * 0.5f);
         boolean over = isPointInRect(mouseX, mouseY, this.keybindX, this.keybindY,
                 this.keybindWidth, this.keybindHeight);
         this.keybindHoverAlpha = animate(this.keybindHoverAlpha, over ? 1.0f : 0.0f, 0.3f);
-        int chipSurface = ColorUtil.interpolateColor(SURFACE_CONTAINER_HIGH, PRIMARY,
+        int chipSurface = ColorUtil.interpolateColor(surfaceContainerHigh(), primary(),
                 this.keybindHoverAlpha * 0.4f);
+        float radius = Math.min(Math.max(0.0f, 8.0f * s), this.keybindHeight * 0.5f);
         RenderUtil.drawRoundedRect(guiGraphics.pose(), this.keybindX, this.keybindY,
-                this.keybindWidth, this.keybindHeight,
-                Math.max(0.0f, 8.0f * s), withAlpha(chipSurface, a));
-        float textY = this.keybindY + (this.keybindHeight - chipFont.getMetrics().capHeight()) / 2.0f;
-        GlHelper.drawText(bindName, this.keybindX + 8.0f * s, textY, chipFont,
-                withAlpha(TEXT_PRIMARY, a));
+                this.keybindWidth, this.keybindHeight, radius, withAlpha(chipSurface, a));
+        float textY = this.keybindY + Math.max(0.0f, (this.keybindHeight - chipFont.getMetrics().capHeight()) * 0.5f);
+        drawEllipsized(guiGraphics, bindName, this.keybindX + 8.0f * s, textY,
+                Math.max(0.0f, this.keybindWidth - 16.0f * s), chipFont, withAlpha(textPrimary(), a));
+    }
+
+    /** 绑定模式状态提示：本工程只有 Toggle 一种触发方式，故不提供无效果的切换开关。 */
+    private void drawBindHint(GuiGraphics guiGraphics, float s, float a) {
+        if (this.bindHintWidth <= 0.0f) {
+            return;
+        }
+        float height = Math.max(0.0f, Math.min(EpsilonGuiTheme.CONTROL_HEIGHT * s, HEADER_CARD_HEIGHT * s));
+        float outerRadius = Math.max(0.0f, EpsilonGuiTheme.CONTROL_RADIUS * s);
+        float inset = Math.max(0.0f, s);
+        float innerX = this.bindHintX + inset;
+        float innerY = this.bindHintY + inset;
+        float innerWidth = Math.max(0.0f, this.bindHintWidth - inset * 2.0f);
+        float innerHeight = Math.max(0.0f, height - inset * 2.0f);
+        if (innerWidth <= 0.0f || innerHeight <= 0.0f) {
+            return;
+        }
+
+        RenderUtil.drawRoundedRect(guiGraphics.pose(), this.bindHintX, this.bindHintY,
+                this.bindHintWidth, height, outerRadius, withAlpha(EpsilonGuiTheme.OUTLINE_SOFT_ARGB, a));
+        RenderUtil.drawRoundedRect(guiGraphics.pose(), innerX, innerY, innerWidth, innerHeight,
+                Math.max(0.0f, outerRadius - inset), withAlpha(surfaceContainerHigh(), a));
+
+        float segmentWidth = innerWidth * 0.5f;
+        float indicatorInset = Math.min(1.5f * s, Math.max(0.0f, segmentWidth * 0.25f));
+        float indicatorWidth = Math.max(0.0f, segmentWidth - indicatorInset * 2.0f);
+        float indicatorHeight = Math.max(0.0f, innerHeight - indicatorInset * 2.0f);
+        RenderUtil.drawRoundedRect(guiGraphics.pose(), innerX + indicatorInset, innerY + indicatorInset,
+                indicatorWidth, indicatorHeight,
+                Math.min(Math.max(0.0f, 4.0f * s), indicatorHeight * 0.5f),
+                withAlpha(EpsilonGuiTheme.SECONDARY_CONTAINER_ARGB, a));
+        RenderUtil.drawFilledRect(guiGraphics.pose(), innerX + segmentWidth - Math.max(0.0f, 0.5f * s),
+                innerY + Math.max(0.0f, 3.0f * s), Math.max(0.0f, s),
+                Math.max(0.0f, innerHeight - 6.0f * s), withAlpha(EpsilonGuiTheme.OUTLINE_SOFT_ARGB, a));
+
+        FontRenderer font = FontPresets.epsilonDefault(9.0f * s);
+        float labelHeight = Math.max(0.0f, font.getMetrics().capHeight());
+        float labelY = innerY + Math.max(0.0f, (innerHeight - labelHeight) * 0.5f);
+        float toggleWidth = GlHelper.getStringWidth("Toggle", font);
+        if (toggleWidth <= segmentWidth) {
+            GlHelper.drawText("Toggle", innerX + Math.max(0.0f, (segmentWidth - toggleWidth) * 0.5f),
+                    labelY, font, withAlpha(onSecondaryContainer(), a));
+        }
+        float holdWidth = GlHelper.getStringWidth("Hold", font);
+        if (holdWidth <= segmentWidth) {
+            GlHelper.drawText("Hold", innerX + segmentWidth + Math.max(0.0f, (segmentWidth - holdWidth) * 0.5f),
+                    labelY, font, withAlpha(textMuted(), a));
+        }
     }
 
     private void drawSwitch(GuiGraphics guiGraphics, float x, float y, float toggle, float hover,
@@ -261,20 +335,20 @@ public class SettingsPanel extends ClientBase {
             float halo = Math.max(0.0f, 20.0f * s);
             RenderUtil.drawRoundedRect(guiGraphics.pose(), knobCenterX - halo / 2.0f,
                     knobCenterY - halo / 2.0f, halo, halo, halo / 2.0f,
-                    withAlpha(TEXT_PRIMARY, (18.0f / 255.0f) * hover * a));
+                    withAlpha(textPrimary(), (18.0f / 255.0f) * hover * a));
         }
         if (toggle < 0.99f) {
             float outline = Math.max(0.0f, s);
             RenderUtil.drawRoundedRect(guiGraphics.pose(), x - outline, y - outline,
                     Math.max(0.0f, width + 2.0f * outline), Math.max(0.0f, height + 2.0f * outline),
                     Math.max(0.0f, radius + outline),
-                    withAlpha(OUTLINE, (168.0f / 255.0f) * (1.0f - toggle) * a));
+                    withAlpha(outline(), (168.0f / 255.0f) * (1.0f - toggle) * a));
         }
         RenderUtil.drawRoundedRect(guiGraphics.pose(), x, y, width, height, radius,
-                withAlpha(ColorUtil.interpolateColor(SURFACE_CONTAINER_HIGHEST, PRIMARY, toggle), a));
+                withAlpha(ColorUtil.interpolateColor(surfaceContainerHighest(), primary(), toggle), a));
         RenderUtil.drawRoundedRect(guiGraphics.pose(), knobCenterX - knobSize / 2.0f,
                 knobCenterY - knobSize / 2.0f, knobSize, knobSize, knobSize / 2.0f,
-                withAlpha(ColorUtil.interpolateColor(OUTLINE, ON_PRIMARY, toggle), a));
+                withAlpha(ColorUtil.interpolateColor(outline(), onPrimary(), toggle), a));
     }
 
     private void renderSettings(GuiGraphics guiGraphics, Module module, int mouseX, int mouseY,
@@ -299,8 +373,8 @@ public class SettingsPanel extends ClientBase {
                         && rowY <= this.viewportY + this.viewportHeight) {
                     float hover = this.updateRowHover(setting, this.viewportX, rowY,
                             this.viewportWidth, rowHeight, mouseX, mouseY);
-                    int surface = ColorUtil.interpolateColor(SURFACE_CONTAINER,
-                            SURFACE_CONTAINER_HIGH, hover);
+                    int surface = ColorUtil.interpolateColor(surfaceContainer(),
+                            surfaceContainerHigh(), hover);
                     RenderUtil.drawRoundedRect(guiGraphics.pose(), this.viewportX, rowY,
                             Math.max(0.0f, this.viewportWidth), Math.max(0.0f, rowHeight),
                             Math.max(0.0f, CARD_RADIUS * s), withAlpha(surface, bodyAlpha));
@@ -338,8 +412,8 @@ public class SettingsPanel extends ClientBase {
         float width = Math.max(0.0f, SCROLLBAR_WIDTH * s);
         float radius = width / 2.0f;
         RenderUtil.drawRoundedRect(guiGraphics.pose(), this.trackX, this.trackY,
-                width, this.trackHeight, radius, withAlpha(SCROLLBAR_IDLE, a));
-        int thumbColor = ColorUtil.interpolateColor(SCROLLBAR_IDLE, SCROLLBAR_THUMB,
+                width, this.trackHeight, radius, withAlpha(scrollbarIdle(), a));
+        int thumbColor = ColorUtil.interpolateColor(scrollbarIdle(), scrollbarThumb(),
                 this.scrollbarHoverAlpha);
         RenderUtil.drawRoundedRect(guiGraphics.pose(), this.trackX, this.getThumbY(),
                 width, Math.max(0.0f, this.thumbHeight), radius, withAlpha(thumbColor, a));

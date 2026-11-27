@@ -24,6 +24,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.UseAnim;
+import shit.zen.epsilon.manager.EpsilonNotificationManager;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.MotionEvent;
 import shit.zen.event.impl.PacketEvent;
@@ -85,7 +86,7 @@ public class EpsilonNoSlowdown extends Module {
             this.ticks++;
             long transactions = this.packets.stream().filter(packet -> packet instanceof ClientboundPingPacket).count();
             if (transactions > 150 && this.ticks > 1) {
-                logger.error("{}: Transaction count too high", this.getName());
+                EpsilonNotificationManager.INSTANCE.error(this.getName(), "Transaction count too high");
                 this.releaseUseKey();
                 this.setEnabled(false);
             }

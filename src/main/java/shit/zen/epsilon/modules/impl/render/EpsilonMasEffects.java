@@ -306,7 +306,10 @@ public class EpsilonMasEffects extends Module {
         return false;
     }
 
-    /** The vanilla totem particles are hidden by an Epsilon mixin that has no 1.20.1 equivalent. */
+    /**
+     * Consumed by ScreenEffectRendererPatch's shared totem predicate, which is
+     * applied at 1.20.1's real vanilla totem hook in GameRendererPatch.
+     */
     public boolean shouldHideVanillaTotemParticles() {
         return isEnabled() && this.customTotemEffect.getValue();
     }

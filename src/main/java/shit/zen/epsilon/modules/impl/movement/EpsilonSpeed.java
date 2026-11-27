@@ -15,6 +15,7 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
+import shit.zen.epsilon.manager.RotationManager;
 import shit.zen.event.EventPriority;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.GameTickEvent;
@@ -212,7 +213,7 @@ public class EpsilonSpeed extends Module {
             AABB entityBox = entity.getBoundingBox();
             if (this.boat.getValue() && mc.player.onGround() && entity instanceof Boat
                     && box.intersects(entityBox.inflate(this.boatExpand.getValue().doubleValue()))) {
-                double yaw = Math.toRadians(getSprintYaw(mc.player.getYRot()));
+                double yaw = Math.toRadians(getSprintYaw(RotationManager.INSTANCE.getYaw()));
                 double boost = this.boatSpeed.getValue().doubleValue();
                 mc.player.setDeltaMovement(-Math.sin(yaw) * boost, this.boatJump.getValue().doubleValue(),
                         Math.cos(yaw) * boost);
@@ -223,7 +224,7 @@ public class EpsilonSpeed extends Module {
             }
         }
 
-        double yaw = Math.toRadians(getSprintYaw(mc.player.getYRot()));
+        double yaw = Math.toRadians(getSprintYaw(RotationManager.INSTANCE.getYaw()));
         double boost = this.collideSpeed.getValue().doubleValue() * collisions;
         mc.player.push(-Math.sin(yaw) * boost, 0.0, Math.cos(yaw) * boost);
     }

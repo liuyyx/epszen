@@ -18,8 +18,7 @@ import shit.zen.modules.Module;
 import shit.zen.settings.Setting;
 import shit.zen.settings.impl.BooleanSetting;
 import shit.zen.settings.impl.ModeSetting;
-import shit.zen.settings.impl.MultiSelectSetting;
-import shit.zen.settings.impl.NumberSetting;
+import shit.zen.settings.impl.RegistryListSetting;
 
 public class ValuesConfig
 extends Config {
@@ -91,6 +90,18 @@ extends Config {
                                     multiSelectSetting.setValue(new ArrayList<>());
                                 } else {
                                     multiSelectSetting.setValue(new ArrayList<>(Arrays.asList(string5.split(","))));
+                                }
+                            } else {
+                                logValueTypeError(string2, setting, string5, string6);
+                                return;
+                            }
+                            break;
+                        case "RL":
+                            if (setting instanceof RegistryListSetting<?> registrySetting) {
+                                if (string5.isEmpty()) {
+                                    registrySetting.setIds(List.of());
+                                } else {
+                                    registrySetting.setIds(Arrays.asList(string5.split(",")));
                                 }
                             } else {
                                 logValueTypeError(string2, setting, string5, string6);
@@ -169,8 +180,8 @@ extends Config {
                         bufferedWriter.write(String.format((String)"F:%s:%s:%s\n", (Object[])new Object[]{module.getName(), numberSetting.getName(), numberSetting.getValue()}));
                     } else if (setting instanceof ModeSetting modeSetting) {
                         bufferedWriter.write(String.format((String)"M:%s:%s:%s\n", (Object[])new Object[]{module.getName(), modeSetting.getName(), modeSetting.getValue()}));
-                    } else if (setting instanceof MultiSelectSetting multiSelectSetting) {
-                        bufferedWriter.write(String.format((String)"MV:%s:%s:%s\n", (Object[])new Object[]{module.getName(), multiSelectSetting.getName(), String.join(",", multiSelectSetting.getValue())}));
+                    } else if (setting instanceof RegistryListSetting<?> registrySetting) {
+                        bufferedWriter.write(String.format((String)"RL:%s:%s:%s\n", (Object[])new Object[]{module.getName(), registrySetting.getName(), String.join(",", registrySetting.getIds())}));
                     } else if (setting instanceof ColorSetting colorSetting) {
                         bufferedWriter.write(String.format((String)"C:%s:%s:%s\n", (Object[])new Object[]{module.getName(), colorSetting.getName(), colorSetting.getValue().getRGB()}));
                     } else if (setting instanceof EpsilonColorSetting epsilonColorSetting) {
@@ -183,8 +194,7 @@ extends Config {
                         List<?> stringValues = (List<?>) setting.getValue();
                         bufferedWriter.write(String.format((String)"SL:%s:%s:%s\n", (Object[])new Object[]{module.getName(), setting.getName(), String.join(",", stringValues.stream().map(Object::toString).toList())}));
                     } else {
-                        // ButtonSetting (Setting<Runnable>) and RegistryListSetting (Setting<List<T>> with non-String T)
-                        // have no simple text representation; they are intentionally not persisted.
+                        // ButtonSetting (Setting<Runnable>) has no simple text representation and is intentionally not persisted.
                         LOGGER.debug("Skipping non-persistable value of {} ({})", setting.getName(), setting.getValue());
                     }
                 } catch (Exception exception) {

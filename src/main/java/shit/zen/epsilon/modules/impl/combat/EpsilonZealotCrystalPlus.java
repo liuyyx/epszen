@@ -51,6 +51,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import shit.zen.epsilon.manager.RotationManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.epsilon.modules.impl.combat.EpsilonPacketMine;
 import shit.zen.epsilon.util.ColorSetting;
 import shit.zen.epsilon.util.FindItemResult;
@@ -734,6 +735,8 @@ public class EpsilonZealotCrystalPlus extends Module {
         if (players.getValue() || mobs.getValue() || animals.getValue()) {
             for (Entity entity : mc.level.entitiesForRendering()) {
                 if (!(entity instanceof LivingEntity living) || living == mc.player) continue;
+                if (living instanceof Player player && EpsilonClientSetting.INSTANCE != null
+                        && EpsilonClientSetting.INSTANCE.isFriendly(player)) continue;
                 boolean allowed;
                 if (living instanceof Player) {
                     allowed = players.getValue();
@@ -1064,8 +1067,15 @@ public class EpsilonZealotCrystalPlus extends Module {
     // ---------------------------------------------------------------- actions
 
     private LivingEntity resolveCurrentTarget(AsyncResult result, PlaceInfo prePlace) {
-        if (prePlace != null) return prePlace.target();
-        return result.primaryTarget() != null ? result.primaryTarget().entity() : null;
+        LivingEntity candidate = prePlace != null ? prePlace.target()
+                : result.primaryTarget() != null ? result.primaryTarget().entity() : null;
+        // Snapshot acquisition already excludes allies; re-check here so a stale
+        // async result or a newly friended player can never become the active target.
+        if (candidate instanceof Player player && EpsilonClientSetting.INSTANCE != null
+                && EpsilonClientSetting.INSTANCE.isFriendly(player)) {
+            return null;
+        }
+        return candidate;
     }
 
     private PlaceInfo getValidPlaceInfo(PlaceInfo placeInfo) {

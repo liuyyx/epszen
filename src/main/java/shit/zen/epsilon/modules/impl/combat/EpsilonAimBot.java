@@ -9,7 +9,7 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.MotionEvent;
 import shit.zen.event.impl.RenderEvent;
@@ -326,7 +326,8 @@ public class EpsilonAimBot extends Module {
 
     private boolean shouldSkipPlayer(Player player) {
         if (player == mc.player || !player.isAlive() || player.isDeadOrDying()) return true;
-        if (EpsilonFriendManager.isFriend(player)) return true;
+        if (EpsilonClientSetting.INSTANCE != null
+                && EpsilonClientSetting.INSTANCE.isFriendly(player)) return true;
         if (EpsilonAntiBot.INSTANCE != null && EpsilonAntiBot.INSTANCE.isBot(player)) return true;
         return false;
     }

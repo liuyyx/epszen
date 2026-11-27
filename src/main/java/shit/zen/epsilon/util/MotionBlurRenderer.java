@@ -13,6 +13,7 @@ import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL20C;
@@ -22,15 +23,19 @@ import shit.zen.ClientBase;
 import shit.zen.utils.render.RenderHelper;
 
 /**
- * 1.20.1 implementation of Epsilon's velocity reconstruction motion blur.
+ * 1.20.1 implementation of Epsilon's velocity-reconstruction motion blur.
  *
- * <p>The 26.2 original samples a depth texture attached to the main render
- * target in order to get per-pixel world positions. Minecraft 1.20.1 only
- * attaches a depth <em>renderbuffer</em> to its main framebuffer, which cannot
- * be sampled. This implementation therefore reconstructs velocity at the near
- * plane, which is exactly the branch the original shader takes when its depth
- * blur setting is disabled. The depth-aware 3x3 dilation branch is not
- * expressible here and is reported as an unported capability.</p>
+ * <p>The earlier claim that 1.20.1 exposes only a depth renderbuffer was wrong: Forge's
+ * {@code RenderTarget.createBuffers} allocates {@code depthBufferId} with
+ * {@code TextureUtil.generateTextureId()} and attaches it to GL_DEPTH_ATTACHMENT, and
+ * {@code getDepthTextureId()} publishes it. {@code setDepthTextureId(int)} does not exist
+ * in this version, but no external texture is needed. {@link #copyScene()} copies the main
+ * target's colour and depth into an offscreen {@link TextureTarget} with its own depth
+ * texture, which the shader samples as {@code sampler2D}. That reproduces the 26.2
+ * per-pixel reprojection and its 3x3 depth dilation without a read/write feedback loop on
+ * the main framebuffer.</p>
+ *
+ * <p>{@code ScreenData.w} stays 0 because desktop OpenGL uses [-1, 1] clip-space Z.</p>
  */
 public final class MotionBlurRenderer {
 
@@ -54,6 +59,7 @@ public final class MotionBlurRenderer {
     private static final String FRAGMENT_SOURCE = """
             #version 150
             uniform sampler2D InputSampler;
+            uniform sampler2D DepthSampler;
             uniform mat4 ViewInverse;
             uniform mat4 ProjectionInverse;
             uniform mat4 PreviousView;
@@ -67,14 +73,14 @@ public final class MotionBlurRenderer {
 
             const int MAX_SAMPLES = 256;
 
-            vec2 reproject(vec2 uv) {
-                float ndcDepth = ScreenData.w > 0.5 ? 0.0 : -1.0;
-                vec3 ndc = vec3(uv * 2.0 - 1.0, ndcDepth);
+            vec2 reproject(vec3 screenPosition) {
+                float ndcDepth = ScreenData.w > 0.5 ? screenPosition.z : screenPosition.z * 2.0 - 1.0;
+                vec3 ndc = vec3(screenPosition.xy * 2.0 - 1.0, ndcDepth);
                 vec4 viewPosition = ProjectionInverse * vec4(ndc, 1.0);
                 viewPosition /= viewPosition.w;
                 vec3 previousRelativePosition = (ViewInverse * vec4(viewPosition.xyz, 1.0)).xyz + CameraDelta.xyz;
                 vec4 previousClip = PreviousProjection * PreviousView * vec4(previousRelativePosition, 1.0);
-                if (abs(previousClip.w) < 1.0e-6) return uv;
+                if (abs(previousClip.w) < 1.0e-6) return screenPosition.xy;
                 return previousClip.xy / previousClip.w * 0.5 + 0.5;
             }
 
@@ -89,7 +95,21 @@ public final class MotionBlurRenderer {
 
             void main() {
                 vec4 source = texture(InputSampler, texCoord);
-                vec2 velocity = clampLength(texCoord - reproject(texCoord));
+                ivec2 depthSize = textureSize(DepthSampler, 0);
+                ivec2 texel = clamp(ivec2(gl_FragCoord.xy), ivec2(0), depthSize - 1);
+                float depth = texelFetch(DepthSampler, texel, 0).x;
+                if (BlurSettings.z == 1) {
+                    for (int x = -1; x <= 1; ++x) {
+                        for (int y = -1; y <= 1; ++y) {
+                            ivec2 sampleTexel = clamp(texel + ivec2(x, y), ivec2(0), depthSize - 1);
+                            depth = max(depth, texelFetch(DepthSampler, sampleTexel, 0).x);
+                        }
+                    }
+                } else {
+                    depth = 0.0;
+                }
+
+                vec2 velocity = clampLength(texCoord - reproject(vec3(texCoord, depth)));
                 float speed = length(velocity);
                 if (speed < 1.0e-6) {
                     fragColor = source;
@@ -135,6 +155,7 @@ public final class MotionBlurRenderer {
     private int uScreenData;
     private int uBlurSettings;
     private int uInputSampler;
+    private int uDepthSampler;
     private TextureTarget input;
     private boolean failed;
 
@@ -142,7 +163,7 @@ public final class MotionBlurRenderer {
     }
 
     public void render(Matrix4f view, Matrix4f projection, Vec3 cameraPosition,
-                       float strength, int samples, int algorithm,
+                       float strength, int samples, int algorithm, boolean depthBlur,
                        boolean refreshRateScaling, boolean render) {
         if (failed) {
             return;
@@ -153,7 +174,7 @@ public final class MotionBlurRenderer {
         Vec3 cameraDelta = cameraPosition.subtract(previousCameraPosition);
         RenderTarget target = Minecraft.getInstance().getMainRenderTarget();
         boolean targetValid = target != null && target.width > 0 && target.height > 0
-                && target.getColorTextureId() > 0;
+                && target.getColorTextureId() > 0 && target.getDepthTextureId() > 0;
         boolean historyValid = hasHistory
                 && targetValid
                 && target.width == previousWidth
@@ -164,7 +185,7 @@ public final class MotionBlurRenderer {
 
         if (historyValid && render && strength > 0.0f) {
             renderEffect(target, view, projection, cameraDelta, strength, samples,
-                    algorithm, refreshRateScaling, frameTime);
+                    algorithm, depthBlur, refreshRateScaling, frameTime);
         }
 
         previousView.set(view);
@@ -182,18 +203,23 @@ public final class MotionBlurRenderer {
 
     private void renderEffect(RenderTarget target, Matrix4f view, Matrix4f projection,
                               Vec3 cameraDelta, float strength, int samples, int algorithm,
-                              boolean refreshRateScaling, double frameTime) {
+                              boolean depthBlur, boolean refreshRateScaling, double frameTime) {
         // Capture GL state before anything can fail so the finally block can always restore it.
         int prevProgram = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         int prevActiveTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
         int prevTexture0;
+        int prevTexture1;
         GlStateManager._activeTexture(GL13.GL_TEXTURE0);
         try {
             prevTexture0 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            GlStateManager._activeTexture(GL13.GL_TEXTURE1);
+            prevTexture1 = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         } finally {
             GlStateManager._activeTexture(prevActiveTexture);
         }
         int prevVao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
+        int[] prevViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, prevViewport);
         boolean prevBlend = GL11.glIsEnabled(GL11.GL_BLEND);
         boolean prevDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
@@ -202,7 +228,7 @@ public final class MotionBlurRenderer {
         try {
             ensureProgram();
             ensureInput(target.width, target.height);
-            mainRenderTargetBind();
+            copyScene();
 
             float frameScale = 1.0f;
             if (refreshRateScaling) {
@@ -220,17 +246,22 @@ public final class MotionBlurRenderer {
             uploadMatrix(uPreviousView, previousView);
             uploadMatrix(uPreviousProjection, previousProjection);
             GL20.glUniform4f(uCameraDelta, (float) cameraDelta.x, (float) cameraDelta.y, (float) cameraDelta.z, 0.0f);
+            // Desktop OpenGL uses [-1, 1] clip-space Z, so ScreenData.w stays 0.
             GL20.glUniform4f(uScreenData, target.width, target.height, scaledStrength, 0.0f);
-            GL20.glUniform4i(uBlurSettings, scaledSamples, algorithm, 0, 0);
+            GL20.glUniform4i(uBlurSettings, scaledSamples, algorithm, depthBlur ? 1 : 0, 0);
             GL20.glUniform1i(uInputSampler, 0);
+            GL20.glUniform1i(uDepthSampler, 1);
 
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
             GlStateManager._bindTexture(input.getColorTextureId());
+            GlStateManager._activeTexture(GL13.GL_TEXTURE1);
+            GlStateManager._bindTexture(input.getDepthTextureId());
 
             GlStateManager._disableBlend();
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
+            RenderSystem.viewport(0, 0, target.width, target.height);
 
             GL30.glBindVertexArray(vaoId);
             GL11.glDrawArrays(GL11.GL_TRIANGLE_STRIP, 0, 4);
@@ -238,8 +269,9 @@ public final class MotionBlurRenderer {
             failed = true;
             ClientBase.logger.error("Epsilon motion blur render failed; disabling", exception);
         } finally {
-            // mainRenderTargetBind() may have left the input FBO bound if the blit failed.
+            // copyScene() may have left the offscreen FBO bound if the blit failed.
             target.bindWrite(false);
+            RenderSystem.viewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
             GL30.glBindVertexArray(prevVao);
             RenderSystem.depthMask(prevDepthMask);
             if (prevCull) {
@@ -257,16 +289,24 @@ public final class MotionBlurRenderer {
             }
             GlStateManager._activeTexture(GL13.GL_TEXTURE0);
             GlStateManager._bindTexture(prevTexture0);
+            GlStateManager._activeTexture(GL13.GL_TEXTURE1);
+            GlStateManager._bindTexture(prevTexture1);
             GlStateManager._activeTexture(prevActiveTexture);
             GL20.glUseProgram(prevProgram);
         }
     }
 
-    private void mainRenderTargetBind() {
+    /**
+     * Copies the composed scene colour and depth into an offscreen target. Sampling depth
+     * from a separate FBO avoids a feedback loop while the blurred pass renders into main.
+     */
+    private void copyScene() {
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         input.bindWrite(false);
-        RenderHelper.blitRenderTarget(Minecraft.getInstance().getMainRenderTarget(),
-                new PoseStack(), input.width, input.height);
-        Minecraft.getInstance().getMainRenderTarget().bindWrite(false);
+        RenderSystem.viewport(0, 0, input.width, input.height);
+        RenderHelper.blitRenderTarget(main, new PoseStack(), input.width, input.height);
+        input.copyDepthFrom(main);
+        main.bindWrite(false);
     }
 
     private static void uploadMatrix(int location, Matrix4f matrix) {
@@ -310,6 +350,7 @@ public final class MotionBlurRenderer {
         uScreenData = GL20.glGetUniformLocation(programId, "ScreenData");
         uBlurSettings = GL20.glGetUniformLocation(programId, "BlurSettings");
         uInputSampler = GL20.glGetUniformLocation(programId, "InputSampler");
+        uDepthSampler = GL20.glGetUniformLocation(programId, "DepthSampler");
 
         vaoId = GL30.glGenVertexArrays();
         vboId = GL15.glGenBuffers();
@@ -336,10 +377,16 @@ public final class MotionBlurRenderer {
 
     private void ensureInput(int width, int height) {
         if (input == null) {
-            input = new TextureTarget(width, height, false, false);
+            // Match the main depth/stencil format so glBlitFramebuffer depth copies are valid.
+            input = new TextureTarget(width, height, true,
+                    Minecraft.getInstance().getMainRenderTarget().isStencilEnabled());
             input.setClearColor(0.0f, 0.0f, 0.0f, 0.0f);
         } else if (input.width != width || input.height != height) {
             input.resize(width, height, Minecraft.ON_OSX);
+        }
+        int depthTexture = input.getDepthTextureId();
+        if (depthTexture <= 0) {
+            throw new IllegalStateException("Motion blur depth texture unavailable");
         }
         int prevTexture = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         GlStateManager._bindTexture(input.getColorTextureId());
@@ -347,6 +394,12 @@ public final class MotionBlurRenderer {
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+        GlStateManager._bindTexture(depthTexture);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
         GlStateManager._bindTexture(prevTexture);
     }
 

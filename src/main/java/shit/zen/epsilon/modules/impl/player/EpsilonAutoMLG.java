@@ -1,7 +1,6 @@
 package shit.zen.epsilon.modules.impl.player;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -16,6 +15,7 @@ import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import shit.zen.epsilon.manager.EpsilonNotificationManager;
 import shit.zen.epsilon.manager.RotationManager;
 import shit.zen.epsilon.modules.impl.movement.EpsilonNoSlowdown;
 import shit.zen.epsilon.modules.impl.movement.EpsilonScaffold;
@@ -218,8 +218,8 @@ public class EpsilonAutoMLG extends Module {
 
                             EpsilonNoSlowdown noSlowdown = EpsilonNoSlowdown.INSTANCE;
                             if (noSlowdown != null && noSlowdown.isWorking()) {
-                                mc.player.displayClientMessage(Component.literal(
-                                        "[Auto MLG] " + noSlowdown.getName() + " disabled for water placement"), false);
+                                EpsilonNotificationManager.INSTANCE.warning(noSlowdown.getName(),
+                                        "Disabled while placing water");
                                 noSlowdown.stop();
                             }
 

@@ -23,6 +23,7 @@ import net.minecraft.world.entity.player.Player;
 import org.joml.Matrix4f;
 import shit.zen.epsilon.util.ColorSetting;
 import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.util.EpsilonI18n;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.DisconnectEvent;
 import shit.zen.event.impl.GlRenderEvent;
@@ -53,12 +54,12 @@ public class EpsilonPlayerInfo extends HudElement {
 
     public static EpsilonPlayerInfo INSTANCE;
 
-    private static final String HEADER_PLAYERS = "Players";
-    private static final String HEADER_DISTANCE = "Distance";
-    private static final String HEADER_HEALTH = "Health";
-    private static final String HEADER_POPS = "Pops";
-    private static final String HEADER_DIRECTION = "Dir";
-    private static final String EMPTY_TEXT = "No players nearby";
+    private static final String HEADER_PLAYERS_KEY = "epsilon.elements.player info.players";
+    private static final String HEADER_DISTANCE_KEY = "epsilon.elements.player info.distance";
+    private static final String HEADER_HEALTH_KEY = "epsilon.elements.player info.health";
+    private static final String HEADER_POPS_KEY = "epsilon.elements.player info.pops";
+    private static final String HEADER_DIRECTION_KEY = "epsilon.elements.player info.direction";
+    private static final String EMPTY_TEXT_KEY = "epsilon.elements.player info.empty";
 
     /**
      * Minecraft 1.20.1 has no EntityEvent.PROTECTED_FROM_DEATH: the totem-of-undying protection
@@ -249,10 +250,10 @@ public class EpsilonPlayerInfo extends HudElement {
         float headerBodyGap = HEADER_BODY_GAP * scale;
 
         float headerLineHeight = Math.max(0.0f, this.font.getMetrics().getLineHeight());
-        float distanceWidth = Math.max(0.0f, this.font.getWidth(HEADER_DISTANCE) * headerScale);
-        float healthWidth = Math.max(0.0f, this.font.getWidth(HEADER_HEALTH) * headerScale);
-        float popsWidth = Math.max(0.0f, this.font.getWidth(HEADER_POPS) * headerScale);
-        float directionWidth = Math.max(0.0f, this.font.getWidth(HEADER_DIRECTION) * headerScale);
+        float distanceWidth = Math.max(0.0f, this.font.getWidth(EpsilonI18n.get(HEADER_DISTANCE_KEY, "Distance")) * headerScale);
+        float healthWidth = Math.max(0.0f, this.font.getWidth(EpsilonI18n.get(HEADER_HEALTH_KEY, "Health")) * headerScale);
+        float popsWidth = Math.max(0.0f, this.font.getWidth(EpsilonI18n.get(HEADER_POPS_KEY, "Pops")) * headerScale);
+        float directionWidth = Math.max(0.0f, this.font.getWidth(EpsilonI18n.get(HEADER_DIRECTION_KEY, "Dir")) * headerScale);
 
         for (PlayerRow row : rows) {
             distanceWidth = Math.max(distanceWidth, Math.max(0.0f, this.font.getWidth(row.distance()) * textScale));
@@ -320,10 +321,11 @@ public class EpsilonPlayerInfo extends HudElement {
 
         float rowY = panelY + layout.paddingY() + layout.headerHeight() + layout.headerBodyGap();
         if (rows.isEmpty()) {
-            float emptyWidth = Math.max(0.0f, this.font.getWidth(EMPTY_TEXT) * layout.textScale());
+            String emptyText = EpsilonI18n.get(EMPTY_TEXT_KEY, "No players nearby");
+            float emptyWidth = Math.max(0.0f, this.font.getWidth(emptyText) * layout.textScale());
             float emptyX = panelX + (layout.panelWidth() - emptyWidth) * 0.5f;
             float emptyY = rowY + (layout.rowHeight() - lineHeight(layout.textScale())) * 0.5f;
-            drawText(drawContext, EMPTY_TEXT, emptyX, emptyY, layout.textScale(),
+            drawText(drawContext, emptyText, emptyX, emptyY, layout.textScale(),
                     withAlpha(this.textColor.getValue(), 0.72f));
             return;
         }
@@ -343,15 +345,15 @@ public class EpsilonPlayerInfo extends HudElement {
         float y = panelY + layout.paddingY();
         int color = this.headerColor.getValue().getRGB();
 
-        drawText(drawContext, HEADER_PLAYERS, x, y, layout.headerScale(), color);
+        drawText(drawContext, EpsilonI18n.get(HEADER_PLAYERS_KEY, "Players"), x, y, layout.headerScale(), color);
         x += layout.nameWidth() + layout.columnGap();
-        drawText(drawContext, HEADER_DISTANCE, x, y, layout.headerScale(), color);
+        drawText(drawContext, EpsilonI18n.get(HEADER_DISTANCE_KEY, "Distance"), x, y, layout.headerScale(), color);
         x += layout.distanceWidth() + layout.columnGap();
-        drawText(drawContext, HEADER_HEALTH, x, y, layout.headerScale(), color);
+        drawText(drawContext, EpsilonI18n.get(HEADER_HEALTH_KEY, "Health"), x, y, layout.headerScale(), color);
         x += layout.healthWidth() + layout.columnGap();
-        drawText(drawContext, HEADER_POPS, x, y, layout.headerScale(), color);
+        drawText(drawContext, EpsilonI18n.get(HEADER_POPS_KEY, "Pops"), x, y, layout.headerScale(), color);
         x += layout.popsWidth() + layout.columnGap();
-        drawText(drawContext, HEADER_DIRECTION, x, y, layout.headerScale(), color);
+        drawText(drawContext, EpsilonI18n.get(HEADER_DIRECTION_KEY, "Dir"), x, y, layout.headerScale(), color);
     }
 
     private void drawRow(DrawContext drawContext, Layout layout, PlayerRow row, float panelX, float rowY) {

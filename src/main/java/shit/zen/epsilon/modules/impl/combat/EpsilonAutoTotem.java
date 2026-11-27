@@ -26,8 +26,6 @@ public class EpsilonAutoTotem extends Module {
     private final NumberSetting health = new NumberSetting("Health", 16.0, 0.0, 36.0, 0.5);
     private final BooleanSetting checkGapple = new BooleanSetting("Check Gapple", true);
 
-    private int equipCooldown;
-
     public EpsilonAutoTotem() {
         super("Auto Totem", Category.COMBAT);
         INSTANCE = this;
@@ -50,10 +48,6 @@ public class EpsilonAutoTotem extends Module {
         if (mc == null || mc.player == null || mc.level == null || mc.gameMode == null) {
             return;
         }
-        if (equipCooldown > 0) {
-            --equipCooldown;
-            return;
-        }
         if (!shouldHoldTotem()) {
             return;
         }
@@ -67,9 +61,6 @@ public class EpsilonAutoTotem extends Module {
         }
 
         moveItemToOffhand(slot);
-        // Scale with RTT: a fixed 5-tick cooldown can expire before the
-        // server's offhand sync arrives, so the next tick swaps the totem back.
-        equipCooldown = 3 + getPing() / 25;
     }
 
     private boolean shouldHoldTotem() {
@@ -113,22 +104,6 @@ public class EpsilonAutoTotem extends Module {
         if (hadOffhandItem) {
             ClickSlotUtils.click(containerSlot);
         }
-    }
-
-    @Override
-    public void onDisable() {
-        // Events are unregistered while disabled, so a leftover cooldown
-        // would never tick down and could skip re-equipping after re-enable.
-        equipCooldown = 0;
-        super.onDisable();
-    }
-
-    private int getPing() {
-        if (mc.getConnection() == null || mc.player == null
-                || mc.getConnection().getPlayerInfo(mc.player.getUUID()) == null) {
-            return 50;
-        }
-        return mc.getConnection().getPlayerInfo(mc.player.getUUID()).getLatency();
     }
 
 }

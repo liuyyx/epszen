@@ -17,7 +17,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.MotionEvent;
 import shit.zen.event.impl.PacketEvent;
@@ -154,7 +154,8 @@ public class EpsilonSilentAim extends Module {
         if (entity == mc.player || !entity.isAlive() || entity.isDeadOrDying()) return false;
         if (entity.isSpectator() || (entity.isInvisible() && !invisible.getValue())) return false;
         if (EpsilonAntiBot.INSTANCE != null && EpsilonAntiBot.INSTANCE.isBot(entity)) return false;
-        if (entity instanceof Player candidate && EpsilonFriendManager.isFriend(candidate)) return false;
+        if (entity instanceof Player candidate && EpsilonClientSetting.INSTANCE != null
+                && EpsilonClientSetting.INSTANCE.isFriendly(candidate)) return false;
 
         boolean isPlayer = entity instanceof Player;
         boolean isVillager = entity instanceof Villager;

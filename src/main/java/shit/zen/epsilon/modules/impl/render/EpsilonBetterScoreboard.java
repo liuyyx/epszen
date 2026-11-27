@@ -29,11 +29,11 @@ import shit.zen.utils.render.RenderUtil;
  *   <li>Background: the source defaults (16,17,20,90) fill, radius 4.5, blur 8 and white
  *       shadow blur 10 are kept; blur, shadow and rounded fill are issued in the same order
  *       as the source's Render2DScheduler layer.</li>
- *   <li>Text scale: 1.20.1 vanilla sidebar text is measured with {@code mc.font} at GUI scale,
- *       so Lumin's {@code coordinateScale} does not apply. {@link #measureSidebar} uses the
- *       same font, ": " separator and 9 px row pitch as the vanilla sidebar.</li>
- *   <li>Offsets: applied to the panel in GUI-scaled pixels. The source also shifts its text via
- *       a HUD mixin; 1.20.1 exposes no such hook, so the vanilla text stays in place.</li>
+ *   <li>Text scale: the source has no text-scale setting. Its background geometry is
+ *       converted from Lumin logical pixels with {@code coordinateScale =
+ *       window.getGuiScale() / LuminRenderSystem.getGuiScale()} (default render scale 2.0);
+ *       its sidebar text keeps only x/y offsets. The same scale is applied to the
+ *       background rectangle here, while vanilla text stays unscaled and crisp.</li>
  *   <li>Rows: hidden (#) owners are filtered before the 15-row cap, matching the source's
  *       capture geometry and the vanilla sidebar selection.</li>
  *   <li>Overlay: OpenZen posts {@link Render2DEvent} after {@code Gui.render}, so the panel is
@@ -44,6 +44,7 @@ public class EpsilonBetterScoreboard extends Module {
 
     public static EpsilonBetterScoreboard INSTANCE;
 
+    private static final float SOURCE_RENDER_SCALE = 2.0f;
     private static final int MAX_VISIBLE_SCORES = 15;
     private static final String HIDDEN_SCORE_PREFIX = "#";
     private static final int SCORE_ROW_HEIGHT = 9;
@@ -82,13 +83,17 @@ public class EpsilonBetterScoreboard extends Module {
             return;
         }
 
-        // 1.20.1 GuiGraphics coordinates are already GUI-scaled; Lumin's coordinateScale
-        // (window guiScale / Epsilon guiScale) is deliberately not applied here.
-        float x = bounds.left() + this.xOffset.getValue().floatValue();
-        float y = bounds.top() + this.yOffset.getValue().floatValue();
-        float width = Math.max(0.0f, bounds.width());
-        float height = Math.max(0.0f, bounds.height());
-        float radius = Math.max(0.0f, this.radius.getValue().floatValue());
+        // 1.20.1 GuiGraphics coordinates are already GUI-scaled. The source converts its
+        // Lumin-space background rectangle with window.getGuiScale() / renderScale (2.0 by
+        // default); apply that same ratio to the panel geometry only. Vanilla sidebar text
+        // keeps its x/y offsets in GuiPatch and is never scaled, so it stays crisp.
+        float coordinateScale = mc.getWindow() == null
+                ? 1.0f : Math.max(0.1f, mc.getWindow().getGuiScale() / SOURCE_RENDER_SCALE);
+        float x = (bounds.left() + this.xOffset.getValue().floatValue()) * coordinateScale;
+        float y = (bounds.top() + this.yOffset.getValue().floatValue()) * coordinateScale;
+        float width = Math.max(0.0f, bounds.width()) * coordinateScale;
+        float height = Math.max(0.0f, bounds.height()) * coordinateScale;
+        float radius = Math.max(0.0f, this.radius.getValue().floatValue()) * coordinateScale;
         if (width <= 0.0f || height <= 0.0f) {
             return;
         }
@@ -100,7 +105,7 @@ public class EpsilonBetterScoreboard extends Module {
         }
         if (this.drawShadow.getValue()) {
             RenderUtil.drawShadow(poseStack, x, y, width, height,
-                    Math.max(0, Math.round(this.shadowBlur.getValue().floatValue())),
+                    Math.max(0, Math.round(this.shadowBlur.getValue().floatValue() * coordinateScale)),
                     this.shadowColor.getValue().getRGB());
         }
         RenderUtil.drawRoundedRect(poseStack, x, y, width, height, radius, this.backgroundColor.getValue().getRGB());

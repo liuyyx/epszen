@@ -107,6 +107,7 @@ import shit.zen.epsilon.modules.impl.render.EpsilonBlockHighlight;
 import shit.zen.epsilon.modules.impl.render.EpsilonChams;
 import shit.zen.epsilon.modules.impl.render.EpsilonCameraClip;
 import shit.zen.epsilon.modules.impl.render.EpsilonCrystalChams;
+import shit.zen.epsilon.modules.impl.render.EpsilonCustomSky;
 import shit.zen.epsilon.modules.impl.render.EpsilonDerp;
 import shit.zen.epsilon.modules.impl.render.EpsilonESP2D;
 import shit.zen.epsilon.modules.impl.render.EpsilonFilter;
@@ -118,6 +119,7 @@ import shit.zen.epsilon.modules.impl.render.EpsilonHat;
 import shit.zen.epsilon.modules.impl.render.EpsilonHealth;
 import shit.zen.epsilon.modules.impl.render.EpsilonHitParticles;
 import shit.zen.epsilon.modules.impl.render.EpsilonHoleESP;
+import shit.zen.epsilon.modules.impl.render.EpsilonItemPhysics;
 import shit.zen.epsilon.modules.impl.render.EpsilonJumpCircle;
 import shit.zen.epsilon.modules.impl.render.EpsilonKillEffect;
 import shit.zen.epsilon.modules.impl.render.EpsilonLogoutSpots;
@@ -136,6 +138,7 @@ import shit.zen.epsilon.modules.impl.render.EpsilonTitleReplace;
 import shit.zen.epsilon.modules.impl.render.EpsilonTotemAnimation;
 import shit.zen.epsilon.modules.impl.render.EpsilonTrajectories;
 import shit.zen.epsilon.modules.impl.render.EpsilonWorldTweaks;
+import shit.zen.epsilon.modules.impl.render.EpsilonYsmModel;
 import shit.zen.epsilon.modules.impl.render.EpsilonXray;
 import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 
@@ -245,6 +248,7 @@ public class ModuleManager extends ClientBase {
         this.register(new EpsilonDerp());
         this.register(new EpsilonESP2D());
         this.register(new EpsilonFilter());
+        this.register(new EpsilonCustomSky());
         this.register(new EpsilonFreeCamera());
         this.register(new EpsilonFullbright());
         this.register(new EpsilonGameAnimation());
@@ -257,6 +261,7 @@ public class ModuleManager extends ClientBase {
         this.register(new EpsilonKillEffect());
         this.register(new EpsilonLogoutSpots());
         this.register(new EpsilonMasEffects());
+        this.register(new EpsilonItemPhysics());
         this.register(new EpsilonMotionBlur());
         this.register(new EpsilonNameTags());
         this.register(new EpsilonNoGhostBlocks());
@@ -271,6 +276,7 @@ public class ModuleManager extends ClientBase {
         this.register(new EpsilonTotemAnimation());
         this.register(new EpsilonTrajectories());
         this.register(new EpsilonWorldTweaks());
+        this.register(new EpsilonYsmModel());
         this.register(new EpsilonXray());
         this.register(new EpsilonClientSetting());
     }

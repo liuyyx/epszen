@@ -8,7 +8,6 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
@@ -56,12 +55,12 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
+import shit.zen.epsilon.util.ColorSetting;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.RenderEvent;
 import shit.zen.modules.Category;
 import shit.zen.modules.Module;
 import shit.zen.settings.impl.BooleanSetting;
-import shit.zen.settings.impl.ModeSetting;
 import shit.zen.settings.impl.MultiSelectSetting;
 import shit.zen.settings.impl.NumberSetting;
 import shit.zen.utils.render.RenderUtil;
@@ -79,23 +78,9 @@ public class EpsilonTrajectories extends Module {
 
     private static final double MULTISHOT_OFFSET = Math.toRadians(10.0);
 
-    private static final String[] COLOR_MODES = {
-            "Orange", "Orange Fill", "Orange Outline", "Position Fill", "Position Outline",
-            "Red", "Green", "Blue", "White"
-    };
-
-    private static final Map<String, Color> COLORS = Map.ofEntries(
-            Map.entry("Orange", new Color(255, 150, 0, 245)),
-            Map.entry("Orange Fill", new Color(255, 150, 0, 45)),
-            Map.entry("Orange Outline", new Color(255, 180, 55, 245)),
-            Map.entry("Position Fill", new Color(255, 150, 0, 28)),
-            Map.entry("Position Outline", new Color(255, 180, 55, 180)),
-            Map.entry("Red", new Color(255, 60, 60, 245)),
-            Map.entry("Green", new Color(80, 220, 90, 245)),
-            Map.entry("Blue", new Color(80, 150, 255, 245)),
-            Map.entry("White", new Color(255, 255, 255, 245))
-    );
-
+    // The source exposes the same setting as a RegistryListSetting<Item> limited by
+    // ProjectileSimulator::supports. OpenZen has no registry-list setting type, so the
+    // equivalent supported-item subset is offered as a MultiSelectSetting instead.
     private final MultiSelectSetting items = new MultiSelectSetting("Items", itemKeys())
             .withDefaults(defaultItemKeys());
     private final BooleanSetting otherPlayers = new BooleanSetting("Other Players", true);
@@ -104,21 +89,21 @@ public class EpsilonTrajectories extends Module {
             "Ignore Wither Skulls", true, firedProjectiles::getValue);
     private final NumberSetting simulationSteps = new NumberSetting("Simulation Steps", 500, 0, 5000, 25);
     private final NumberSetting ignoreFirstTicks = new NumberSetting("Ignore First Ticks", 3, 0, 20, 1);
-    private final ModeSetting lineColor = new ModeSetting("Line Color", COLOR_MODES).withDefault("Orange");
+    private final ColorSetting lineColor = new ColorSetting("Line Color", new Color(255, 150, 0, 245));
     private final NumberSetting lineWidth = new NumberSetting("Line Width", 2.0, 0.5, 5.0, 0.25);
     private final BooleanSetting impactFill = new BooleanSetting("Impact Fill", true);
     private final BooleanSetting impactOutline = new BooleanSetting("Impact Outline", true);
-    private final ModeSetting impactFillColor = new ModeSetting("Impact Fill Color", COLOR_MODES)
-            .withDefault("Orange Fill").withVisibility(impactFill::getValue);
-    private final ModeSetting impactOutlineColor = new ModeSetting("Impact Outline Color", COLOR_MODES)
-            .withDefault("Orange Outline").withVisibility(impactOutline::getValue);
+    private final ColorSetting impactFillColor = new ColorSetting(
+            "Impact Fill Color", new Color(255, 150, 0, 45), impactFill::getValue);
+    private final ColorSetting impactOutlineColor = new ColorSetting(
+            "Impact Outline Color", new Color(255, 180, 55, 245), impactOutline::getValue);
     private final BooleanSetting positionBoxes = new BooleanSetting("Render Position Boxes", false);
     private final NumberSetting positionBoxSize = new NumberSetting(
             "Position Box Size", 0.02, 0.01, 0.1, 0.005, positionBoxes::getValue);
-    private final ModeSetting positionFillColor = new ModeSetting("Position Fill Color", COLOR_MODES)
-            .withDefault("Position Fill").withVisibility(positionBoxes::getValue);
-    private final ModeSetting positionOutlineColor = new ModeSetting("Position Outline Color", COLOR_MODES)
-            .withDefault("Position Outline").withVisibility(positionBoxes::getValue);
+    private final ColorSetting positionFillColor = new ColorSetting(
+            "Position Fill Color", new Color(255, 150, 0, 28), positionBoxes::getValue);
+    private final ColorSetting positionOutlineColor = new ColorSetting(
+            "Position Outline Color", new Color(255, 180, 55, 180), positionBoxes::getValue);
 
     public EpsilonTrajectories() {
         super("Trajectories", Category.RENDER);
@@ -259,14 +244,14 @@ public class EpsilonTrajectories extends Module {
     private void renderPath(PoseStack poseStack, Path path, float partialTick) {
         if (path.points().size() < 2) return;
 
-        Color line = color(lineColor);
-        float width = lineWidth.getValue().floatValue();
+        Color line = lineColor.getValue();
+        float width = Math.max(0.0f, lineWidth.getValue().floatValue());
         EpsilonRenderLines.path(poseStack, path.points(), path.start(), line, width);
 
         if (positionBoxes.getValue()) {
             double size = Math.max(0.0, positionBoxSize.getValue().doubleValue());
-            Color fill = color(positionFillColor);
-            Color outline = color(positionOutlineColor);
+            Color fill = positionFillColor.getValue();
+            Color outline = positionOutlineColor.getValue();
             for (int i = path.start() + 1; i < path.points().size(); i++) {
                 Vec3 point = path.points().get(i);
                 AABB box = new AABB(
@@ -295,11 +280,11 @@ public class EpsilonTrajectories extends Module {
                         point.x + depth, point.y + radius, point.z + radius);
             }
             if (impactFill.getValue()) {
-                EpsilonRenderLines.faceFill(poseStack, box, hit.getDirection(), color(impactFillColor));
+                EpsilonRenderLines.faceFill(poseStack, box, hit.getDirection(), impactFillColor.getValue());
             }
             if (impactOutline.getValue()) {
                 EpsilonRenderLines.faceOutline(poseStack, box, hit.getDirection(),
-                        color(impactOutlineColor), width);
+                        impactOutlineColor.getValue(), width);
             }
         }
 
@@ -308,11 +293,11 @@ public class EpsilonTrajectories extends Module {
                 Vec3 offset = entity.getPosition(partialTick).subtract(entity.position());
                 AABB box = entity.getBoundingBox().move(offset);
                 if (impactFill.getValue()) {
-                    Color fill = color(impactFillColor);
+                    Color fill = impactFillColor.getValue();
                     RenderUtil.drawFilledColoredBox(box, poseStack, fill, fill);
                 }
                 if (impactOutline.getValue()) {
-                    Color outline = color(impactOutlineColor);
+                    Color outline = impactOutlineColor.getValue();
                     EpsilonRenderLines.boxOutline(poseStack, box, outline, width);
                 }
             }
@@ -321,11 +306,6 @@ public class EpsilonTrajectories extends Module {
 
     private boolean isConfiguredItem(ItemStack stack) {
         return !stack.isEmpty() && items.isSelected(itemKey(stack.getItem()));
-    }
-
-    private static Color color(ModeSetting setting) {
-        Color preset = COLORS.get(setting.getValue());
-        return preset != null ? preset : COLORS.get("Orange");
     }
 
     private static String[] itemKeys() {

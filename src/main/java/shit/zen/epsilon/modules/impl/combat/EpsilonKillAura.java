@@ -53,8 +53,8 @@ import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.epsilon.modules.impl.movement.EpsilonScaffold;
 import shit.zen.epsilon.modules.impl.movement.EpsilonNoSlowdown;
 import shit.zen.epsilon.modules.impl.movement.EpsilonVelocity;
+import shit.zen.epsilon.util.AiRotationModelManager;
 import shit.zen.epsilon.util.EpsilonColorSetting;
-import shit.zen.epsilon.util.EpsilonFriendManager;
 import shit.zen.epsilon.util.RaycastUtility;
 import shit.zen.epsilon.util.Rot2f;
 import shit.zen.epsilon.util.RotationUtils;
@@ -254,6 +254,10 @@ public class EpsilonKillAura extends Module {
     private Rot2f lastRotationBase;
     private boolean ownsRotation;
     private boolean targetThisTick;
+    // AI rotation velocity features: only trustworthy across consecutive ticks.
+    private float aiPreviousYaw;
+    private float aiPreviousPitch;
+    private int aiPreviousTick = Integer.MIN_VALUE;
 
 
 
@@ -358,16 +362,10 @@ public class EpsilonKillAura extends Module {
         target = targets.get(targetIndex);
 
         if (aimMode.is(AIM_AI)) {
-            // The source's bundled MLP models (assets/epsilon/ai/*.bin) are not part of
-            // this project. Use the source's documented null-prediction fallback:
-            // adaptive ordinary aim at the configured rotation speed. The model,
-            // multiplier and step settings remain registered so configs load unchanged.
-            Rot2f desired = calculateAimRotation(target);
-            if (desired == null) {
+            if (!applyAiRotation(target)) {
                 holdRotation();
                 return;
             }
-            submitRotation(desired, rotationSpeed.getValue().doubleValue());
         } else if (aimMode.is(AIM_POLAR)) {
             if (!applyPolarRotation(target)) {
                 holdRotation();
@@ -438,8 +436,8 @@ public class EpsilonKillAura extends Module {
     public void onRender(RenderEvent event) {
         if (mc.player == null || mc.gameRenderer == null) return;
         EpsilonVelocity velocity = EpsilonVelocity.INSTANCE;
-        if (target != null && !aimMode.is(AIM_POLAR) && (velocity == null || velocity.attackQueue <= 0)) {
-            // Independent of Hit Select: a visible hit still opens a queue window.
+        if (target != null && hitSelect.getValue() && !aimMode.is(AIM_POLAR) && (velocity == null || velocity.attackQueue <= 0)) {
+            // Hit Select must be on; the helper still requires a valid hit and ready attack state.
             queueAttackFromHitResult();
         }
         if (!esp.getValue()) return;
@@ -464,6 +462,9 @@ public class EpsilonKillAura extends Module {
         lastRotationBase = null;
         ownsRotation = false;
         targetThisTick = false;
+        aiPreviousYaw = 0.0f;
+        aiPreviousPitch = 0.0f;
+        aiPreviousTick = Integer.MIN_VALUE;
     }
 
     // ------------------------------------------------------------- targeting
@@ -477,8 +478,8 @@ public class EpsilonKillAura extends Module {
             if (living == mc.player || !living.isAlive() || living.isDeadOrDying()) continue;
             EpsilonAntiBot portedBot = EpsilonAntiBot.INSTANCE;
             if (portedBot != null && portedBot.isBot(living)) continue;
-            if (EpsilonClientSetting.INSTANCE != null && living instanceof Player player
-                    && EpsilonFriendManager.isFriend(player)) continue;
+            if (living instanceof Player player && EpsilonClientSetting.INSTANCE != null
+                    && EpsilonClientSetting.INSTANCE.isFriendly(player)) continue;
 
             if (eyeDistance(living) > searchRange.getValue().doubleValue()) continue;
             if (fov.getValue().floatValue() < 360.0f
@@ -625,6 +626,72 @@ public class EpsilonKillAura extends Module {
             }
         }
         return normal;
+    }
+
+    /**
+     * AI aim: feed the six regression features to the bundled MLP and apply its
+     * [yawDelta, pitchDelta] output as a bounded rotational step. A missing model
+     * falls back to the ordinary aim path without changing the submitted target.
+     *
+     * @return {@code false} when the aim point is occluded (caller holds rotation)
+     */
+    private boolean applyAiRotation(LivingEntity aimTarget) {
+        if (mc.player == null) return false;
+        Rot2f current = managedRotation != null
+                ? managedRotation : new Rot2f(mc.player.getYRot(), mc.player.getXRot());
+
+        int nowTick = mc.player.tickCount;
+        boolean fresh = aiPreviousTick != Integer.MIN_VALUE && nowTick - aiPreviousTick == 1;
+        float velocityYaw = fresh ? Mth.wrapDegrees(current.getYaw() - aiPreviousYaw) : 0.0f;
+        float velocityPitch = fresh ? current.getPitch() - aiPreviousPitch : 0.0f;
+        aiPreviousYaw = current.getYaw();
+        aiPreviousPitch = current.getPitch();
+        aiPreviousTick = nowTick;
+
+        Rot2f desired = calculateAimRotation(aimTarget);
+        if (desired == null) return false;
+
+        float deltaYaw = Mth.wrapDegrees(desired.getYaw() - current.getYaw());
+        // Pitch does not wrap; wrapping ±180 would invert the model input.
+        float deltaPitch = desired.getPitch() - current.getPitch();
+        float speedFeature = (float) (Math.hypot(mc.player.getDeltaMovement().x, mc.player.getDeltaMovement().z)
+                + Math.hypot(aimTarget.getDeltaMovement().x, aimTarget.getDeltaMovement().z));
+        float distanceFeature = (float) mc.player.distanceTo(aimTarget);
+        float[] input = {deltaYaw, deltaPitch, velocityYaw, velocityPitch, speedFeature, distanceFeature};
+
+        String wantedModel = AI_MODEL_19K.equals(aiModel.getValue()) ? "19kc8kp" : "21kc11kp";
+        if (!wantedModel.equalsIgnoreCase(AiRotationModelManager.INSTANCE.getActiveName())) {
+            AiRotationModelManager.INSTANCE.ensureReady();
+            AiRotationModelManager.INSTANCE.setActiveModel(wantedModel);
+        }
+        float[] output = AiRotationModelManager.INSTANCE.predictSafe(input);
+        if (output == null || output.length < 2
+                || !Float.isFinite(output[0]) || !Float.isFinite(output[1])) {
+            submitRotation(desired, rotationSpeed.getValue().doubleValue());
+            return true;
+        }
+
+        // Bound the model delta to a physically reachable per-tick step; out-of-distribution
+        // inputs otherwise produce ±140~175° snaps and can wrap past 180° into reverse.
+        float maxYawStep = Math.max(1.0f, aiMaxYawStep.getValue().floatValue());
+        float maxPitchStep = Math.max(1.0f, aiMaxPitchStep.getValue().floatValue());
+        float yawStep = Mth.clamp(output[0] * aiYawMultiplier.getValue().floatValue(), -maxYawStep, maxYawStep);
+        float pitchStep = Mth.clamp(output[1] * aiPitchMultiplier.getValue().floatValue(), -maxPitchStep, maxPitchStep);
+        Rot2f stepTarget = new Rot2f(current.getYaw() + yawStep,
+                Mth.clamp(current.getPitch() + pitchStep, -90.0f, 90.0f));
+
+        // Speed is measured against the same base the pipeline smooths from, so the
+        // committed rotation equals the model's step instead of being damped twice.
+        Rot2f base = rotationBase();
+        double stepDistance = Math.hypot(
+                Mth.wrapDegrees(stepTarget.getYaw() - base.getYaw()),
+                stepTarget.getPitch() - base.getPitch());
+        if (!(stepDistance > 1.0e-6)) {
+            holdRotation();
+            return true;
+        }
+        submitRotation(stepTarget, stepDistance);
+        return true;
     }
 
     /** LiquidBounce AccelerationAngleSmooth with error injection disabled. */
@@ -1242,6 +1309,9 @@ public class EpsilonKillAura extends Module {
         lastRotationBase = null;
         ownsRotation = false;
         targetThisTick = false;
+        aiPreviousYaw = 0.0f;
+        aiPreviousPitch = 0.0f;
+        aiPreviousTick = Integer.MIN_VALUE;
         polarClickAccumulator = 0.0;
         polarPrevYawDelta = 0.0f;
         polarPrevPitchDelta = 0.0f;

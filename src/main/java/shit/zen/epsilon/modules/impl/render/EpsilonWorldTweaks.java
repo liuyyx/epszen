@@ -12,10 +12,10 @@ import shit.zen.settings.impl.NumberSetting;
 /**
  * Port of Epsilon's World Tweaks module.
  *
- * Epsilon applied its fog settings from a Mixin into 26.2's FogRenderer, which
- * has no 1.20.1 equivalent reachable from this module. The four fog settings are
- * kept as public state (same names/defaults/visibility as the source) so a fog
- * patch can consume them without a config migration; no fake fog code is added.
+ * Epsilon applied its fog settings from a Mixin into 26.2's FogRenderer. In
+ * 1.20.1 the four settings are consumed by {@code LevelRendererPatch}, which
+ * wraps the fog setup and colour calls inside {@code LevelRenderer.renderLevel};
+ * the vanilla values are re-applied every frame when the module is off.
  * Epsilon only rewrote the dimension's default clock: in 1.20.1 the closest
  * guard is {@code dimensionType().hasFixedTime()}, because fixed-time dimensions
  * do not use the client clock at all. The clock part is expressed here with

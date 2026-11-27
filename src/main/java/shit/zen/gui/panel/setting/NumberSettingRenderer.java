@@ -1,10 +1,10 @@
 package shit.zen.gui.panel.setting;
 
-import java.awt.Color;
 import java.util.Locale;
 
 import net.minecraft.client.gui.GuiGraphics;
 import shit.zen.ClientBase;
+import shit.zen.epsilon.gui.EpsilonGuiTheme;
 import shit.zen.gui.PanelClickGui;
 import shit.zen.render.FontPresets;
 import shit.zen.render.FontRenderer;
@@ -24,13 +24,14 @@ import shit.zen.utils.render.RenderUtil;
  * {@link PanelClickGui}'s key and char forwarding.</p>
  */
 public class NumberSettingRenderer extends ClientBase implements SettingRenderer {
-    private static final int TRACK = new Color(54, 52, 59, 255).getRGB();
-    private static final int FILL = new Color(208, 188, 255, 255).getRGB();
-    private static final int TEXT_PRIMARY = new Color(230, 224, 233, 255).getRGB();
-    private static final int TEXT_MUTED = new Color(147, 143, 153, 255).getRGB();
-    private static final int TEXT_GLOW = new Color(230, 224, 233, 60).getRGB();
-    private static final int SURFACE_HIGH = new Color(43, 41, 48, 248).getRGB();
-    private static final int OUTLINE_SOFT = new Color(147, 143, 153, 96).getRGB();
+    // 结构色统一从 EpsilonGuiTheme 实时读取，保留源调色板数值。
+    private static int track() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.SURFACE_CONTAINER_HIGHEST, 255).getRGB(); }
+    private static int fill() { return EpsilonGuiTheme.PRIMARY_ARGB; }
+    private static int textPrimary() { return EpsilonGuiTheme.TEXT_PRIMARY_ARGB; }
+    private static int textMuted() { return EpsilonGuiTheme.TEXT_MUTED_ARGB; }
+    private static int textGlow() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, 60).getRGB(); }
+    private static int surfaceHigh() { return EpsilonGuiTheme.SURFACE_CONTAINER_HIGH_ARGB; }
+    private static int outlineSoft() { return EpsilonGuiTheme.OUTLINE_SOFT_ARGB; }
 
     private static final float ROW_HEIGHT = 31.0f;
     private static final float TRACK_TOP = 16.0f;
@@ -71,24 +72,24 @@ public class NumberSettingRenderer extends ClientBase implements SettingRenderer
         float nameY = y + dim(8.0f, scale) - nameFont.getMetrics().capHeight() * 0.5f;
         float nameSpace = Math.max(0.0f, layout.inputX - x - dim(4.0f, scale));
         TextGlow.drawGlowText(fitText(numberSetting.getName(), nameFont, nameSpace),
-                x, nameY, nameFont, withAlpha(TEXT_PRIMARY, alpha),
-                withAlpha(TEXT_GLOW, alpha), 4.0f * scale);
+                x, nameY, nameFont, withAlpha(textPrimary(), alpha),
+                withAlpha(textGlow(), alpha), 4.0f * scale);
 
         boolean editing = numberSetting == editingNumberSetting;
         if (!editing) {
             float progress = progress(numberSetting);
             rounded(guiGraphics, layout.trackX, layout.trackY, layout.trackWidth, layout.trackHeight,
-                    dim(TRACK_RADIUS, scale), withAlpha(TRACK, alpha));
+                    dim(TRACK_RADIUS, scale), withAlpha(track(), alpha));
             float filledWidth = layout.trackWidth * progress;
             if (filledWidth > 0.5f) {
                 rounded(guiGraphics, layout.trackX, layout.trackY, filledWidth, layout.trackHeight,
-                        dim(TRACK_RADIUS, scale), withAlpha(FILL, alpha));
+                        dim(TRACK_RADIUS, scale), withAlpha(fill(), alpha));
             }
             int knobRadius = Math.max(1, dim(KNOB_RADIUS, scale));
             float knobX = layout.trackX + layout.trackWidth * progress;
             float knobY = layout.trackY + layout.trackHeight * 0.5f;
             rounded(guiGraphics, knobX - knobRadius, knobY - knobRadius,
-                    knobRadius * 2L, knobRadius * 2L, knobRadius, withAlpha(FILL, alpha));
+                    knobRadius * 2L, knobRadius * 2L, knobRadius, withAlpha(fill(), alpha));
             drawCaptions(guiGraphics, numberSetting, layout, alpha, scale);
         }
         drawInput(guiGraphics, numberSetting, layout, editing, alpha, scale);
@@ -309,29 +310,29 @@ public class NumberSettingRenderer extends ClientBase implements SettingRenderer
         FontRenderer font = FontPresets.epsilonDefault(Math.max(5.0f, 9.0f * scale));
         float labelY = layout.trackY + layout.trackHeight + dim(3.0f, scale);
         GlHelper.drawText(formatValue(setting.getMin()), layout.trackX, labelY, font,
-                withAlpha(TEXT_MUTED, alpha));
+                withAlpha(textMuted(), alpha));
         String max = formatValue(setting.getMax());
         float maxX = layout.trackX + layout.trackWidth - GlHelper.getStringWidth(max, font);
         GlHelper.drawText(max, Math.max(layout.trackX, maxX), labelY, font,
-                withAlpha(TEXT_MUTED, alpha));
+                withAlpha(textMuted(), alpha));
     }
 
     private static void drawInput(GuiGraphics guiGraphics, NumberSetting setting, Layout layout,
                                   boolean editing, float alpha, float scale) {
         int radius = Math.max(1, dim(4.0f, scale));
         rounded(guiGraphics, layout.inputX, layout.inputY, layout.inputWidth, layout.inputHeight,
-                radius, withAlpha(editing ? FILL : OUTLINE_SOFT, alpha));
+                radius, withAlpha(editing ? fill() : outlineSoft(), alpha));
         int inset = Math.max(1, Math.round(scale));
         rounded(guiGraphics, layout.inputX + inset, layout.inputY + inset,
                 layout.inputWidth - inset * 2L, layout.inputHeight - inset * 2L,
-                Math.max(0, radius - inset), withAlpha(editing ? SURFACE_HIGH : TRACK, alpha));
+                Math.max(0, radius - inset), withAlpha(editing ? surfaceHigh() : track(), alpha));
 
         FontRenderer font = FontPresets.epsilonDefault(Math.max(5.0f, 11.0f * scale));
         String text = editing ? editingText : formatValue(setting.getValue());
         String shown = fitText(text, font, layout.inputWidth - dim(8.0f, scale));
         float textY = layout.inputY + (layout.inputHeight - font.getMetrics().capHeight()) * 0.5f;
         float textX = layout.inputX + dim(4.0f, scale);
-        GlHelper.drawText(shown, textX, textY, font, withAlpha(editing ? FILL : TEXT_PRIMARY, alpha));
+        GlHelper.drawText(shown, textX, textY, font, withAlpha(editing ? fill() : textPrimary(), alpha));
         if (editing) {
             float caretX = textX + GlHelper.getStringWidth(shown, font) + 1.0f;
             float cycle = (System.currentTimeMillis() % 1000L) / 1000.0f;
@@ -339,7 +340,7 @@ public class NumberSettingRenderer extends ClientBase implements SettingRenderer
             RenderUtil.drawFilledRect(guiGraphics.pose(), Math.min(caretX,
                             layout.inputX + layout.inputWidth - dim(3.0f, scale)),
                     textY, Math.max(1.0f, scale), font.getMetrics().capHeight(),
-                    withAlpha(FILL, alpha * pulse));
+                    withAlpha(fill(), alpha * pulse));
         }
     }
 

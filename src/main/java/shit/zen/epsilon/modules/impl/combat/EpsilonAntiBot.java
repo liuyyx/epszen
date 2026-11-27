@@ -5,18 +5,17 @@ import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
 import net.minecraft.network.protocol.game.ClientboundMoveEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundUpdateAttributesPacket;
 import net.minecraft.network.protocol.game.ServerboundInteractPacket;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -32,8 +31,8 @@ import shit.zen.modules.Module;
 import shit.zen.settings.SettingVisibility;
 import shit.zen.settings.impl.BooleanSetting;
 import shit.zen.settings.impl.ModeSetting;
-import shit.zen.settings.impl.MultiSelectSetting;
 import shit.zen.settings.impl.NumberSetting;
+import shit.zen.settings.impl.RegistryListSetting;
 
 /**
  * Epsilon Anti Bot ported to OpenZen / 1.20.1.
@@ -42,17 +41,15 @@ import shit.zen.settings.impl.NumberSetting;
  * the target entity id is read from that packet's single non-static int field
  * (see {@link #INTERACT_ENTITY_ID}), which is the exact value Epsilon received
  * from its AttackEntityEvent. PlayerTickEvent.Post is represented by TickEvent,
- * LevelUpdateEvent by WorldChangeEvent, and the registry item lists by
- * MultiSelectSetting entries holding item registry names.
+ * LevelUpdateEvent by WorldChangeEvent. The four armor lists are
+ * {@link RegistryListSetting}{@code <Item>} backed by the full 1.20.1 item registry,
+ * matching the source setting type and its resource-id config format.
  */
 public class EpsilonAntiBot extends Module {
 
     public static EpsilonAntiBot INSTANCE;
 
     private static final int MAX_TRACKED_ENTITIES = 4096;
-    private static final String[] ITEM_OPTIONS = BuiltInRegistries.ITEM.keySet().stream()
-            .map(ResourceLocation::toString)
-            .toArray(String[]::new);
 
     /** 1.20.1 has no public accessor for the attack target, so locate it by type, not by name. */
     private static final Field INTERACT_ENTITY_ID = locateInteractEntityId();
@@ -92,13 +89,17 @@ public class EpsilonAntiBot extends Module {
             () -> advancedDep.displayable() && age.getValue());
 
     private final BooleanSetting armor = new BooleanSetting("Armor", false, advancedDep);
-    private final MultiSelectSetting helmet = new MultiSelectSetting("Helmet", ITEM_OPTIONS)
+    private final RegistryListSetting<Item> helmet = new RegistryListSetting<>(
+            "Helmet", List.of(), RegistryListSetting.Type.ITEM)
             .withVisibility(() -> advancedDep.displayable() && armor.getValue());
-    private final MultiSelectSetting chestplate = new MultiSelectSetting("Chestplate", ITEM_OPTIONS)
+    private final RegistryListSetting<Item> chestplate = new RegistryListSetting<>(
+            "Chestplate", List.of(), RegistryListSetting.Type.ITEM)
             .withVisibility(() -> advancedDep.displayable() && armor.getValue());
-    private final MultiSelectSetting leggings = new MultiSelectSetting("Leggings", ITEM_OPTIONS)
+    private final RegistryListSetting<Item> leggings = new RegistryListSetting<>(
+            "Leggings", List.of(), RegistryListSetting.Type.ITEM)
             .withVisibility(() -> advancedDep.displayable() && armor.getValue());
-    private final MultiSelectSetting boots = new MultiSelectSetting("Boots", ITEM_OPTIONS)
+    private final RegistryListSetting<Item> boots = new RegistryListSetting<>(
+            "Boots", List.of(), RegistryListSetting.Type.ITEM)
             .withVisibility(() -> advancedDep.displayable() && armor.getValue());
 
     private final BooleanSetting nameCheck = new BooleanSetting("Name", true, advancedDep);
@@ -357,10 +358,10 @@ public class EpsilonAntiBot extends Module {
                 || isDisallowedArmor(player, EquipmentSlot.FEET, boots);
     }
 
-    private boolean isDisallowedArmor(Player player, EquipmentSlot slot, MultiSelectSetting allowed) {
-        if (allowed.getValue().isEmpty()) return false;
+    private boolean isDisallowedArmor(Player player, EquipmentSlot slot, RegistryListSetting<Item> allowed) {
+        if (allowed == null || allowed.isEmpty()) return false;
         Item item = player.getItemBySlot(slot).getItem();
-        return !allowed.isSelected(BuiltInRegistries.ITEM.getKey(item).toString());
+        return item != null && !allowed.contains(item);
     }
 
     private boolean isBotName(Player player) {

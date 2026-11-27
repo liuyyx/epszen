@@ -27,11 +27,13 @@ import shit.zen.settings.impl.ModeSetting;
  *
  * <p>The question/regex bank is the same bundled resource Epsilon uses,
  * {@code assets/epsilon/xinqueue_questions.json}, loaded from the classpath so
- * the module works out of the box. The extra "Queue Rules" setting is an
- * optional override/addition in the same single-line format
- * ({@code question=>answerRegex;...}); "NONE" leaves the bundled bank active.
- * Each regex needs one capturing group whose first match is the answer to
- * send.</p>
+ * the module works out of the box. The source exposes only "Queue Mode"; this
+ * port deliberately keeps one extra setting, "Queue Rules", because it has a
+ * live consumer ({@link #patternFor(String)} overrides the bundled bank) and
+ * lets operators update queue answers without a rebuild. It uses the same
+ * single-line format ({@code question=>answerRegex;...}); "NONE" leaves the
+ * bundled bank active. Each regex needs one capturing group whose first match
+ * is the answer to send.</p>
  *
  * <p>OpenZen's {@link ReceivePacketEvent} is already dispatched on the client
  * thread, but the source module's null/thread guards are kept for safety.</p>

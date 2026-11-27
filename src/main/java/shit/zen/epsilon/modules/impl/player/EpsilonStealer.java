@@ -49,14 +49,8 @@ public class EpsilonStealer extends Module {
     private final NumberSetting closeDelay = new NumberSetting("Close Delay", 100, 0, 1000, 1, this.autoClose::getValue);
     private final BooleanSetting pickEnderChest = new BooleanSetting("Ender Chest", false);
 
-    // Epsilon's InvManager module has no 1.20.1 port; these mirror its defaults
-    // so the usefulness checks keep the same thresholds.
-    private final NumberSetting maxBlockSize = new NumberSetting("Max Block Size", 256, 64, 512, 64);
-    private final NumberSetting maxArrowSize = new NumberSetting("Max Arrow Size", 256, 64, 512, 64);
-    private final NumberSetting keepWaterBuckets = new NumberSetting("Keep Water Buckets", 1, 0, 5, 1);
-    private final NumberSetting keepLavaBuckets = new NumberSetting("Keep Lava Buckets", 1, 0, 5, 1);
-    private final BooleanSetting keepProjectile = new BooleanSetting("Keep Eggs & Snowballs", true);
-    private final NumberSetting maxProjectileSize = new NumberSetting("Max Eggs & Snowballs Size", 64, 16, 256, 16);
+    // Filter thresholds are shared with InvManager, exactly as Epsilon's Stealer reads
+    // InvManager.INSTANCE; no duplicated setting instances live in this module.
 
     private Screen lastTickScreen;
 
@@ -87,6 +81,10 @@ public class EpsilonStealer extends Module {
     }
 
     public static boolean isItemUseful(ItemStack stack) {
+        EpsilonInvManager inv = EpsilonInvManager.INSTANCE;
+        if (inv == null) {
+            return false;
+        }
         if (stack.isEmpty()) {
             return false;
         } else if (ItemUtil.isWeaponItem(stack) || ItemUtil.isLegitAxe(stack)) {
@@ -126,23 +124,23 @@ public class EpsilonStealer extends Module {
         } else if (stack.getItem() == Items.COMPASS) {
             return !ItemUtil.hasItem(Items.COMPASS);
         } else if (stack.getItem() == Items.WATER_BUCKET
-                && ItemUtil.countItem(Items.WATER_BUCKET) >= INSTANCE.keepWaterBuckets.getValue().intValue()) {
+                && ItemUtil.countItem(Items.WATER_BUCKET) >= inv.waterBucketCount.getValue().intValue()) {
             return false;
         } else if (stack.getItem() == Items.LAVA_BUCKET
-                && ItemUtil.countItem(Items.LAVA_BUCKET) >= INSTANCE.keepLavaBuckets.getValue().intValue()) {
+                && ItemUtil.countItem(Items.LAVA_BUCKET) >= inv.lavaBucketCount.getValue().intValue()) {
             return false;
         } else if (stack.getItem() instanceof BlockItem
                 && BlockUtil.isPlaceable(stack)
-                && ItemUtil.countBlocks() + stack.getCount() >= INSTANCE.maxBlockSize.getValue().intValue()) {
+                && ItemUtil.countBlocks() + stack.getCount() >= inv.maxBlockSize.getValue().intValue()) {
             return false;
         } else if (stack.getItem() == Items.ARROW
-                && ItemUtil.countItem(Items.ARROW) + stack.getCount() >= INSTANCE.maxArrowSize.getValue().intValue()) {
+                && ItemUtil.countItem(Items.ARROW) + stack.getCount() >= inv.maxArrowSize.getValue().intValue()) {
             return false;
         } else if (stack.getItem() instanceof FishingRodItem && ItemUtil.countFishingRods() >= 1) {
             return false;
         } else if (stack.getItem() != Items.SNOWBALL && stack.getItem() != Items.EGG
-                || ItemUtil.countItem(Items.SNOWBALL) + ItemUtil.countItem(Items.EGG) + stack.getCount() < INSTANCE.maxProjectileSize.getValue().intValue()
-                && INSTANCE.keepProjectile.getValue()
+                || ItemUtil.countItem(Items.SNOWBALL) + ItemUtil.countItem(Items.EGG) + stack.getCount() < inv.maxProjectileSize.getValue().intValue()
+                && inv.keepProjectile.getValue()
         ) {
             return !(stack.getItem() instanceof StandingAndWallBlockItem) && ItemUtil.isUsableItem(stack);
         } else {

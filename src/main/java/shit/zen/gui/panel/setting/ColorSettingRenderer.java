@@ -6,6 +6,7 @@ import java.util.Map;
 
 import net.minecraft.client.gui.GuiGraphics;
 import shit.zen.ClientBase;
+import shit.zen.epsilon.gui.EpsilonGuiTheme;
 import shit.zen.epsilon.gui.popup.EpsilonColorPickerPopup;
 import shit.zen.epsilon.util.ColorSetting;
 import shit.zen.gui.PanelClickGui;
@@ -37,13 +38,14 @@ public class ColorSettingRenderer extends ClientBase implements SettingRenderer 
     private static final int PALETTE_COLUMNS = 8;
     private static final int PALETTE_ROWS = PALETTE.length / PALETTE_COLUMNS;
 
-    private static final int SWATCH_BACKGROUND = new Color(54, 52, 59, 255).getRGB();
-    private static final int SWATCH_OUTLINE = new Color(147, 143, 153, 96).getRGB();
-    private static final int POPUP_BACKGROUND = new Color(33, 31, 38, 244).getRGB();
-    private static final int POPUP_OUTLINE = new Color(147, 143, 153, 96).getRGB();
-    private static final int SELECTION = new Color(208, 188, 255, 255).getRGB();
-    private static final int TEXT_PRIMARY = new Color(230, 224, 233, 255).getRGB();
-    private static final int TEXT_GLOW = new Color(230, 224, 233, 60).getRGB();
+    // 结构色取自 EpsilonGuiTheme；PALETTE 是用户可选色板，不属于主题色。
+    private static int swatchBackground() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.SURFACE_CONTAINER_HIGHEST, 255).getRGB(); }
+    private static int swatchOutline() { return EpsilonGuiTheme.OUTLINE_SOFT_ARGB; }
+    private static int popupBackground() { return EpsilonGuiTheme.SURFACE_CONTAINER_ARGB; }
+    private static int popupOutline() { return EpsilonGuiTheme.OUTLINE_SOFT_ARGB; }
+    private static int selection() { return EpsilonGuiTheme.PRIMARY_ARGB; }
+    private static int textPrimary() { return EpsilonGuiTheme.TEXT_PRIMARY_ARGB; }
+    private static int textGlow() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, 60).getRGB(); }
 
     private static final float ROW_HEIGHT = 24.0f;
     private static final float SWATCH_SIZE = 12.0f;
@@ -75,18 +77,18 @@ public class ColorSettingRenderer extends ClientBase implements SettingRenderer 
         FontRenderer nameFont = FontPresets.epsilonDefault(Math.max(6.0f, 13.0f * scale));
         float nameY = y + (rowHeight - nameFont.getMetrics().capHeight()) * 0.5f;
         TextGlow.drawGlowText(setting.getName(), x, nameY, nameFont,
-                applyAlpha(TEXT_PRIMARY, alpha), applyAlpha(TEXT_GLOW, alpha), 4.0f * scale);
+                applyAlpha(textPrimary(), alpha), applyAlpha(textGlow(), alpha), 4.0f * scale);
 
         boolean hovered = inBounds(mouseX, mouseY, swatchX - 2, swatchY - 2,
                 swatchSize + 4, swatchSize + 4);
         float hover = animate(hoverAnimations, setting, hovered ? 1.0f : 0.0f, 0.25f);
         int swatchRadius = Math.max(0, Math.round(SWATCH_RADIUS * scale));
         rounded(guiGraphics, swatchX, swatchY, swatchSize, swatchSize, swatchRadius,
-                applyAlpha(SWATCH_BACKGROUND, alpha));
+                applyAlpha(swatchBackground(), alpha));
         rounded(guiGraphics, swatchX, swatchY, swatchSize, swatchSize, swatchRadius,
                 applyAlpha(colorSetting.getValue().getRGB(), alpha));
         rounded(guiGraphics, swatchX, swatchY, swatchSize, swatchSize, swatchRadius,
-                applyAlpha(blendAlpha(SWATCH_OUTLINE, Math.round(96.0f + 100.0f * hover)), alpha));
+                applyAlpha(blendAlpha(swatchOutline(), Math.round(96.0f + 100.0f * hover)), alpha));
 
         boolean open = openStates.getOrDefault(setting, false);
         if (!open) {
@@ -251,9 +253,9 @@ public class ColorSettingRenderer extends ClientBase implements SettingRenderer 
                              PickerMetrics metrics, float alpha) {
         int cardRadius = Math.max(0, Math.round(CARD_RADIUS * metrics.scale));
         rounded(guiGraphics, pickerX, pickerY, metrics.width, metrics.height, cardRadius,
-                applyAlpha(POPUP_BACKGROUND, alpha));
+                applyAlpha(popupBackground(), alpha));
         rounded(guiGraphics, pickerX, pickerY, metrics.width, metrics.height, cardRadius,
-                applyAlpha(POPUP_OUTLINE, alpha * 0.6f));
+                applyAlpha(popupOutline(), alpha * 0.6f));
 
         Color current = setting.getValue();
         int cellRadius = Math.max(0, Math.round(CELL_RADIUS * metrics.scale));
@@ -262,7 +264,7 @@ public class ColorSettingRenderer extends ClientBase implements SettingRenderer 
             int cellY = pickerY + metrics.gridY + (i / PALETTE_COLUMNS) * (metrics.cell + metrics.gap);
             if (sameRgb(PALETTE[i], current)) {
                 rounded(guiGraphics, cellX - 1, cellY - 1, metrics.cell + 2, metrics.cell + 2,
-                        cellRadius, applyAlpha(SELECTION, alpha));
+                        cellRadius, applyAlpha(selection(), alpha));
             }
             rounded(guiGraphics, cellX, cellY, metrics.cell, metrics.cell,
                     cellRadius, applyAlpha(PALETTE[i].getRGB(), alpha));
@@ -274,7 +276,7 @@ public class ColorSettingRenderer extends ClientBase implements SettingRenderer 
             int cellY = pickerY + metrics.alphaY;
             if (current.getAlpha() == ALPHA_LEVELS[i]) {
                 rounded(guiGraphics, cellX - 1, cellY - 1, alphaWidth + 2, metrics.cell + 2,
-                        cellRadius, applyAlpha(SELECTION, alpha));
+                        cellRadius, applyAlpha(selection(), alpha));
             }
             rounded(guiGraphics, cellX, cellY, alphaWidth, metrics.cell, cellRadius,
                     applyAlpha(new Color(current.getRed(), current.getGreen(), current.getBlue(),
@@ -283,8 +285,8 @@ public class ColorSettingRenderer extends ClientBase implements SettingRenderer 
 
         FontRenderer labelFont = FontPresets.epsilonDefault(Math.max(5.0f, 9.0f * metrics.scale));
         TextGlow.drawGlowText("Alpha " + current.getAlpha(), pickerX + metrics.pad,
-                pickerY + metrics.labelY, labelFont, applyAlpha(TEXT_PRIMARY, alpha),
-                applyAlpha(TEXT_GLOW, alpha), 4.0f * metrics.scale);
+                pickerY + metrics.labelY, labelFont, applyAlpha(textPrimary(), alpha),
+                applyAlpha(textGlow(), alpha), 4.0f * metrics.scale);
     }
 
     private void closeEpsilonPopup(Setting<?> setting) {

@@ -28,8 +28,7 @@ import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import shit.zen.epsilon.modules.impl.combat.EpsilonAntiBot;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.epsilon.util.Rot2f;
 import shit.zen.event.EventPriority;
 import shit.zen.event.EventTarget;
@@ -268,11 +267,11 @@ public class EpsilonFakeLag extends Module {
         return nearest;
     }
 
-    /** 排除自身、假人、好友。 */
+    /** 排除自身、假人、好友及队友。 */
     private boolean isValidEnemy(AbstractClientPlayer player) {
         if (player == mc.player || !player.isAlive() || player.isDeadOrDying()) return false;
         if (EpsilonAntiBot.INSTANCE != null && EpsilonAntiBot.INSTANCE.isBot(player)) return false;
-        return !EpsilonFriendManager.isFriend(player);
+        return EpsilonClientSetting.INSTANCE == null || !EpsilonClientSetting.INSTANCE.isFriendly(player);
     }
 
     /** 当前是否正在使用非食物 / 药水 / 牛奶类物品。1.20.1 用物品类型与 isEdible 代替 DataComponents。 */

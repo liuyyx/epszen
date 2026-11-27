@@ -71,7 +71,7 @@ public class EpsilonCrystalChams extends Module {
         if (this.capturedQuads.isEmpty()) {
             return;
         }
-        this.drawQuads(event.poseStack().last().pose());
+        this.drawQuads(event.poseStack());
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -97,7 +97,8 @@ public class EpsilonCrystalChams extends Module {
                 renderer.getPackedLightCoords(crystal, partialTick));
     }
 
-    private void drawQuads(Matrix4f drawMatrix) {
+    private void drawQuads(PoseStack poseStack) {
+        Matrix4f drawMatrix = poseStack.last().pose();
         Color side = this.sideColor.getValue();
         Color line = this.lineColor.getValue();
 
@@ -110,7 +111,6 @@ public class EpsilonCrystalChams extends Module {
         int prevBlendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         boolean prevDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        float prevShaderLineWidth = RenderSystem.getShaderLineWidth();
         float[] prevShaderColor = RenderSystem.getShaderColor().clone();
         ShaderInstance prevShader = RenderSystem.getShader();
 
@@ -134,21 +134,25 @@ public class EpsilonCrystalChams extends Module {
             }
             BufferUploader.drawWithShader(builder.end());
 
-            RenderSystem.lineWidth(this.lineWidth.getValue().floatValue());
-            builder.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR);
+            float width = this.lineWidth.getValue().floatValue();
+            if (!Float.isFinite(width) || width <= 0.0f) {
+                return;
+            }
+            float[] segments = new float[this.capturedQuads.size() * 4 * 6];
+            int index = 0;
             for (float[] quad : this.capturedQuads) {
                 for (int edge = 0; edge < 4; edge++) {
                     int from = edge * 3;
                     int to = ((edge + 1) % 4) * 3;
-                    builder.vertex(drawMatrix, quad[from], quad[from + 1], quad[from + 2])
-                            .color(line.getRed(), line.getGreen(), line.getBlue(), line.getAlpha())
-                            .endVertex();
-                    builder.vertex(drawMatrix, quad[to], quad[to + 1], quad[to + 2])
-                            .color(line.getRed(), line.getGreen(), line.getBlue(), line.getAlpha())
-                            .endVertex();
+                    segments[index++] = quad[from];
+                    segments[index++] = quad[from + 1];
+                    segments[index++] = quad[from + 2];
+                    segments[index++] = quad[to];
+                    segments[index++] = quad[to + 1];
+                    segments[index++] = quad[to + 2];
                 }
             }
-            BufferUploader.drawWithShader(builder.end());
+            EpsilonRenderLines.segments(poseStack, segments, line, width);
         } finally {
             if (builder.building()) {
                 builder.end().release();
@@ -173,7 +177,6 @@ public class EpsilonCrystalChams extends Module {
             RenderSystem.setShaderColor(
                     prevShaderColor[0], prevShaderColor[1], prevShaderColor[2], prevShaderColor[3]);
             RenderSystem.setShader(() -> prevShader);
-            RenderSystem.lineWidth(prevShaderLineWidth);
         }
     }
 

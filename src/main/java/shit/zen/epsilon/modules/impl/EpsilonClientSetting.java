@@ -1,35 +1,41 @@
 package shit.zen.epsilon.modules.impl;
 
+import java.util.List;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.world.entity.player.Player;
+import shit.zen.epsilon.gui.EpsilonGuiTheme;
+import shit.zen.epsilon.gui.theme.EpsilonThemePalette.ThemeMode;
+import shit.zen.epsilon.gui.theme.EpsilonThemePalette.ThemePreset;
 import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.util.EpsilonI18n;
 import shit.zen.modules.Category;
 import shit.zen.modules.Module;
-import shit.zen.settings.impl.BooleanSetting;
-import shit.zen.settings.impl.ModeSetting;
-import shit.zen.settings.impl.NumberSetting;
+import shit.zen.settings.impl.ButtonSetting;
 
 /**
  * Port of Epsilon's global "Client Setting" module.
- * <p>Epsilon's version was a container for settings consumed by its 26.2-only
- * infrastructure (i18n, Lumin/MD3 themes, AssetManager downloads, custom
- * screens, TTF glyph scheduler, chat-prefix animator). None of those systems
- * exist on 1.20.1, so only the client settings with a real back end are kept
- * here. Gui Keybind, Gui Mode, Teams, Theme Preset, Theme Mode, Use MainMenu
- * and Show Welcome Screen live on this module: the appearance values are read
- * by the Epsilon GUI panel and its MD3 palette adapter. The ally check driven
- * by Epsilon's Teams setting uses {@link EpsilonFriendManager} plus a local
- * scoreboard/team-color comparison matching TargetManager.isSameTeam.</p>
- * {@link EpsilonFriendManager} plus a local scoreboard/team-color comparison.</p>
- *
- * <p>Everything else was omitted rather than faked: see the port report.</p>
+ * <p>The source was a container for settings consumed by 26.2-only infrastructure.
+ * The language button now drives the bundled {@link EpsilonI18n} bridge (English /
+ * Chinese Simplified resources), and the theme button plus the two appearance mode
+ * settings drive {@link EpsilonGuiTheme#applyPreset(ThemePreset, ThemeMode)}.</p>
+ * <p>Gui Keybind, Gui Mode, Teams, Theme Preset, Theme Mode, Use MainMenu and Show
+ * Welcome Screen live on this module: appearance values are read by the Epsilon GUI
+ * panel and its palette adapter. The ally check driven by Epsilon's Teams setting uses
+ * {@link EpsilonFriendManager} plus a local scoreboard/team-color comparison matching
+ * TargetManager.isSameTeam.</p>
+ * <p>AssetManager downloads/cache, TranslationManager, custom language/theme screens,
+ * the TTF glyph scheduler and the chat-prefix animator have no 1.20.1 back end and are
+ * omitted rather than faked; see the port report.</p>
  */
 public class EpsilonClientSetting extends Module {
 
     public static EpsilonClientSetting INSTANCE;
 
-    private static final String GUI_DROPDOWN = "Dropdown";
-    private static final String GUI_PANEL = "Panel";
+    private static final ThemePreset[] THEME_PRESETS = {
+            ThemePreset.TONAL_SPOT, ThemePreset.NEUTRAL, ThemePreset.VIBRANT,
+            ThemePreset.EXPRESSIVE, ThemePreset.FIDELITY, ThemePreset.CONTENT,
+            ThemePreset.RAINBOW, ThemePreset.FRUIT_SALAD, ThemePreset.MONOCHROME
+    };
 
     private static final String TEAMS_NONE = "None";
     private static final String TEAMS_COLOR = "Color";
@@ -70,10 +76,27 @@ public class EpsilonClientSetting extends Module {
 
     public final ModeSetting themePreset = new ModeSetting("Theme Preset",
             "TonalSpot", "Neutral", "Vibrant", "Expressive", "Fidelity", "Content",
-            "Rainbow", "FruitSalad", "Monochrome").withDefault("TonalSpot");
+            "Rainbow", "FruitSalad", "Monochrome") {
+        @Override
+        public void onChanged(String previous, String current) {
+            super.onChanged(previous, current);
+            applyThemeSettings();
+        }
+    }.withDefault("TonalSpot");
 
-    public final ModeSetting themeMode = new ModeSetting("Theme Mode", "Dark", "Light")
-            .withDefault("Dark");
+    public final ModeSetting themeMode = new ModeSetting("Theme Mode", "Dark", "Light") {
+        @Override
+        public void onChanged(String previous, String current) {
+            super.onChanged(previous, current);
+            applyThemeSettings();
+        }
+    }.withDefault("Dark");
+
+    /** Cycles the two bundled Epsilon language resources via the i18n bridge. */
+    public final ButtonSetting language = new ButtonSetting("Language", this::cycleLanguage);
+
+    /** Cycles the nine source theme presets and applies the palette globally. */
+    public final ButtonSetting theme = new ButtonSetting("Theme", this::cycleTheme);
 
     public final BooleanSetting useMainMenu = new BooleanSetting("Use MainMenu", true);
 
@@ -82,6 +105,96 @@ public class EpsilonClientSetting extends Module {
     public EpsilonClientSetting() {
         super("Client Setting", Category.RENDER);
         INSTANCE = this;
+        applyThemeSettings();
+        updateButtonLabels();
+    }
+
+    private void cycleLanguage() {
+        List<String> languages = EpsilonI18n.supportedLanguages();
+        if (languages == null || languages.isEmpty()) {
+            return;
+        }
+        int index = languages.indexOf(EpsilonI18n.currentLanguage());
+        String next = languages.get((index + 1) % languages.size());
+        EpsilonI18n.setLanguage(next);
+        updateButtonLabels();
+    }
+
+    private void cycleTheme() {
+        ThemePreset current = presetFromValue(this.themePreset == null ? null : this.themePreset.getValue())
+                .sourcePreset();
+        int index = -1;
+        for (int i = 0; i < THEME_PRESETS.length; i++) {
+            if (THEME_PRESETS[i] == current) {
+                index = i;
+                break;
+            }
+        }
+        ThemePreset next = THEME_PRESETS[(index + 1) % THEME_PRESETS.length];
+        if (this.themePreset != null) {
+            this.themePreset.setValue(presetSettingValue(next));
+        }
+        applyThemeSettings();
+        updateButtonLabels();
+    }
+
+    /** Mirrors the source MD3Theme.syncFromSettings for changes made outside the GUI panel. */
+    private void applyThemeSettings() {
+        ThemePreset preset = presetFromValue(
+                this.themePreset == null ? null : this.themePreset.getValue());
+        ThemeMode mode = this.themeMode != null
+                && "Light".equalsIgnoreCase(this.themeMode.getValue()) ? ThemeMode.LIGHT : ThemeMode.DARK;
+        EpsilonGuiTheme.applyPreset(preset, mode);
+    }
+
+    private void updateButtonLabels() {
+        if (this.language != null) {
+            this.language.setName("Language: " + EpsilonI18n.languageLabel(EpsilonI18n.currentLanguage()));
+        }
+        if (this.theme != null) {
+            ThemePreset preset = presetFromValue(
+                    this.themePreset == null ? null : this.themePreset.getValue());
+            this.theme.setName("Theme: " + presetLabel(preset));
+        }
+    }
+
+    private static ThemePreset presetFromValue(String value) {
+        if (value != null) {
+            for (ThemePreset preset : ThemePreset.values()) {
+                if (preset.name().replace("_", "").equalsIgnoreCase(value)) {
+                    return preset;
+                }
+            }
+        }
+        return ThemePreset.TONAL_SPOT;
+    }
+
+    private static String presetSettingValue(ThemePreset preset) {
+        return switch (preset.sourcePreset()) {
+            case NEUTRAL -> "Neutral";
+            case VIBRANT -> "Vibrant";
+            case EXPRESSIVE -> "Expressive";
+            case FIDELITY -> "Fidelity";
+            case CONTENT -> "Content";
+            case RAINBOW -> "Rainbow";
+            case FRUIT_SALAD -> "FruitSalad";
+            case MONOCHROME -> "Monochrome";
+            default -> "TonalSpot";
+        };
+    }
+
+    private static String presetLabel(ThemePreset preset) {
+        return switch (preset.sourcePreset()) {
+            case NEUTRAL -> "Neutral";
+            case VIBRANT -> "Vibrant";
+            case EXPRESSIVE -> "Expressive";
+            case FIDELITY -> "Fidelity";
+            case CONTENT -> "Content";
+            case RAINBOW -> "Rainbow";
+            case FRUIT_SALAD -> "Fruit Salad";
+            case MONOCHROME -> "Monochrome";
+            default -> "Tonal Spot";
+        };
     }
 
     /** GLFW key code stored by the Gui Keybind setting. */

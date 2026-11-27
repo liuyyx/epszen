@@ -46,9 +46,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import shit.zen.epsilon.manager.RotationManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.epsilon.modules.impl.movement.EpsilonElytraFly;
 import shit.zen.epsilon.util.ColorSetting;
-import shit.zen.epsilon.util.EpsilonFriendManager;
 import shit.zen.epsilon.util.FindItemResult;
 import shit.zen.epsilon.util.InvUtils;
 import shit.zen.epsilon.util.KeybindUtils;
@@ -509,7 +509,7 @@ public class EpsilonElytraCombat extends Module {
             return false;
         }
         if (living instanceof Player player) {
-            if (EpsilonFriendManager.isFriend(player)) {
+            if (EpsilonClientSetting.INSTANCE != null && EpsilonClientSetting.INSTANCE.isFriendly(player)) {
                 return this.followFriend.getValue();
             }
             return this.players.getValue();

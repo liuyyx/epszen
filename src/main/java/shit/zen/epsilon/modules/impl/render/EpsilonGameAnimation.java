@@ -2,7 +2,6 @@ package shit.zen.epsilon.modules.impl.render;
 
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import shit.zen.event.EventTarget;
-import shit.zen.event.impl.GlRenderEvent;
 import shit.zen.event.impl.RenderEvent;
 import shit.zen.modules.Category;
 import shit.zen.modules.Module;
@@ -14,12 +13,11 @@ import shit.zen.utils.math.Easings;
  * Port of Epsilon's Game Animation module.
  *
  * <p>The module owns the hotbar-selection and inventory-open animation state.
- * In Epsilon the animated values were consumed by three mixins that rewrote the
- * vanilla HUD/screen rendering. Those mixin sites cannot be added here, so the
- * state machine is kept intact and advanced from 1.20.1 events: the hotbar
- * animation is fed from {@link GlRenderEvent} with the vanilla 1.20.1 selection
- * sprite X, and the inventory animation is started/advanced while a container
- * screen is open. See the port report for the visual hooks that remain absent.</p>
+ * Its 1.20.1 consumers are {@code GuiPatch} (which advances the hotbar state at
+ * the inline {@code Gui.renderHotbar} selection blit) and {@code InventoryScreenPatch}
+ * (which reads the inventory scale in {@code InventoryScreen.renderEntityInInventory}).
+ * The open/close state is tracked from {@link RenderEvent}; the hotbar state is
+ * no longer also advanced from a generic render event.</p>
  */
 public class EpsilonGameAnimation extends Module {
 
@@ -98,17 +96,6 @@ public class EpsilonGameAnimation extends Module {
     /** Returns the current inventory scale without advancing the animation. */
     public float getCurrentInventoryScale() {
         return shouldAnimateInventory() ? this.inventoryAnimation.getValue() : 1.0f;
-    }
-
-    @EventTarget
-    public void onGlRender(GlRenderEvent event) {
-        if (!shouldAnimateHotbar() || mc.player == null || mc.getWindow() == null) {
-            return;
-        }
-        // 1.20.1 Gui.renderHotbar: guiWidth / 2 - 91 - 1 + selectedSlot * 20
-        int vanillaX = mc.getWindow().getGuiScaledWidth() / 2 - 92
-                + mc.player.getInventory().selected * 20;
-        getHotbarSelectionX(vanillaX);
     }
 
     @EventTarget

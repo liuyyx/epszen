@@ -7,11 +7,16 @@ import asm.patchify.annotation.Patch;
 import asm.patchify.annotation.WrapInvoke;
 import java.util.Map;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.EntityDimensions;
 import shit.zen.ClientBase;
 import shit.zen.ZenClient;
 import shit.zen.asm.Invocation;
@@ -19,6 +24,8 @@ import shit.zen.event.impl.*;
 import shit.zen.modules.impl.movement.NoDelay;
 import shit.zen.modules.impl.movement.Scaffold;
 import shit.zen.epsilon.modules.impl.render.EpsilonFullbright;
+import shit.zen.epsilon.modules.impl.render.EpsilonNoRender;
+import shit.zen.epsilon.modules.impl.render.EpsilonSneakTweak;
 import shit.zen.utils.game.PlayerUtil;
 import shit.zen.utils.misc.ReflectionUtil;
 import shit.zen.utils.rotation.RotationHandler;
@@ -106,5 +113,51 @@ public class LivingEntityPatch {
         if (ZenClient.isReady()) {
             ZenClient.getInstance().getEventBus().call(new EntityHurtEvent(entity, source, amount));
         }
+    }
+
+    // 26.2's LivingEntity#spawnItemParticles hook; 1.20.1 exposes the same
+    // private method with ItemStack/int, and food items carry isEdible().
+    @Inject(
+            method = "spawnItemParticles",
+            desc = "(Lnet/minecraft/world/item/ItemStack;I)V",
+            at = @At(At.Type.HEAD)
+    )
+    public static void onSpawnItemParticles(LivingEntity entity, ItemStack stack, int count,
+                                            CallbackInfo callbackInfo) {
+        EpsilonNoRender noRender = EpsilonNoRender.INSTANCE;
+        if (noRender != null && noRender.isEnabled() && noRender.eatParticles.getValue()
+                && !stack.isEmpty() && stack.getItem().isEdible()) {
+            callbackInfo.cancel();
+        }
+    }
+
+    /**
+     * Sneak Tweak's crouching eye height. 1.20.1 computes the eye height once in
+     * {@code LivingEntity.getEyeHeight(Pose, EntityDimensions)}, called by
+     * {@code Entity.refreshDimensions()} for every pose change; the player's
+     * override of {@code getStandingEyeHeight} is inherited into this final
+     * method, so this one hook covers the local player without touching other
+     * entities.
+     */
+    @Inject(
+            method = "getEyeHeight",
+            desc = "(Lnet/minecraft/world/entity/Pose;Lnet/minecraft/world/entity/EntityDimensions;)F",
+            at = @At(At.Type.TAIL)
+    )
+    public static void onGetEyeHeight(LivingEntity entity, Pose pose, EntityDimensions dimensions,
+                                      CallbackInfo callbackInfo) {
+        EpsilonSneakTweak tweak = EpsilonSneakTweak.INSTANCE;
+        if (tweak == null || !tweak.isEnabled() || pose != Pose.CROUCHING
+                || Minecraft.getInstance().player != entity) {
+            return;
+        }
+        if (!(callbackInfo.result instanceof Number original)) {
+            return;
+        }
+        float modified = tweak.modifySneakingEyeHeight(original.floatValue());
+        if (!Float.isFinite(modified)) {
+            return;
+        }
+        callbackInfo.result = Float.valueOf(Mth.clamp(modified, 0.0f, 4.0f));
     }
 }

@@ -14,7 +14,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.epsilon.util.Rot2f;
 import shit.zen.epsilon.util.RotationUtils;
 import shit.zen.event.EventPriority;
@@ -284,7 +284,8 @@ public class EpsilonAutoThrow extends Module {
             if (antiBots != null && antiBots.isEnabled() && antiBots.isBot(entity)) {
                 continue;
             }
-            if (entity instanceof Player player && EpsilonFriendManager.isFriend(player)) {
+            if (entity instanceof Player player && EpsilonClientSetting.INSTANCE != null
+                    && EpsilonClientSetting.INSTANCE.isFriendly(player)) {
                 continue;
             }
             if (eyeDistanceToEntity(living) > range) {
@@ -293,7 +294,7 @@ public class EpsilonAutoThrow extends Module {
             if (!RotationUtils.isInFov(entity, fovDegrees)) {
                 continue;
             }
-            // allowFriends=false: friends are filtered above via EpsilonFriendManager.
+            // allowFriends=false: allies (friends/teammates) are filtered above via EpsilonClientSetting.
             result.add(living);
         }
 

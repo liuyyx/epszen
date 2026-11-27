@@ -23,6 +23,7 @@ import shit.zen.utils.misc.CursorUtil;
 import shit.zen.utils.render.ColorUtil;
 import shit.zen.utils.render.RenderHelper;
 import shit.zen.utils.render.RenderUtil;
+import shit.zen.render.CustomFont;
 
 /** Numbered two-line module row with an inline 26x16 switch and settings drawer. */
 public class ModuleElement extends UIElement {
@@ -32,6 +33,9 @@ public class ModuleElement extends UIElement {
     private static final float PADDING = 5.0f;
     private static final float NUMBER_WIDTH = 18.0f;
     private static final float CONTENT_WIDTH = CategoryPanel.CONTENT_WIDTH;
+    private static final float KEYBIND_VISIBLE_WIDTH = 34.0f;
+    private static final long MARQUEE_PERIOD_MS = 5000L;
+    private static final long MARQUEE_PAUSE_MS = 800L;
 
     @Getter
     private final List<SettingElement<?>> settingElements = new ArrayList<>();
@@ -150,8 +154,12 @@ public class ModuleElement extends UIElement {
         float textLeft = this.posX + PADDING + NUMBER_WIDTH;
         float keyRight = switchX - (hasSettings ? 16.0f : 5.0f);
         String keyText = formatKey(this.module.getKey());
-        float keyWidth = keyText.isEmpty() ? 0.0f : Math.max(0.0f, CategoryPanel.FONT_SMALL.getStringWidth(keyText));
-        float textRight = keyRight - (keyWidth > 0.0f ? keyWidth + 4.0f : 0.0f);
+        float fullKeyWidth = keyText.isEmpty() ? 0.0f
+                : Math.max(0.0f, CategoryPanel.FONT_SMALL.getStringWidth(keyText));
+        String fittedKey = CategoryPanel.fit(CategoryPanel.FONT_SMALL, keyText, KEYBIND_VISIBLE_WIDTH);
+        float keyAvailable = Math.min(Math.max(0.0f, CategoryPanel.FONT_SMALL.getStringWidth(fittedKey)),
+                Math.max(0.0f, keyRight - textLeft - 4.0f));
+        float textRight = keyRight - (keyAvailable > 0.0f ? keyAvailable + 4.0f : 0.0f);
         float textWidth = Math.max(1.0f, textRight - textLeft);
 
         CategoryPanel.FONT_SMALL.drawString(poseStack, number, this.posX + PADDING, this.posY + 4.0f,
@@ -169,9 +177,18 @@ public class ModuleElement extends UIElement {
         CategoryPanel.FONT_SMALL.drawString(poseStack, subtitle, textLeft, this.posY + 17.0f,
                 ColorUtil.withAlpha(EpsilonGuiTheme.TEXT_MUTED_ARGB, alpha * 0.95f));
 
-        if (keyWidth > 0.0f) {
-            CategoryPanel.FONT_SMALL.drawString(poseStack, keyText, keyRight - keyWidth, this.posY + 4.0f,
-                    ColorUtil.withAlpha(EpsilonGuiTheme.TEXT_SECONDARY_ARGB, alpha * 0.85f));
+        if (keyAvailable > 0.0f) {
+            int keyColor = ColorUtil.withAlpha(EpsilonGuiTheme.TEXT_SECONDARY_ARGB, alpha * 0.85f);
+            if (fullKeyWidth <= keyAvailable + 0.5f) {
+                CategoryPanel.FONT_SMALL.drawString(poseStack, keyText, keyRight - fullKeyWidth,
+                        this.posY + 4.0f, keyColor);
+            } else {
+                float overflow = Math.max(0.0f, fullKeyWidth - keyAvailable);
+                float offset = Math.max(0.0f, Math.min(overflow, overflow * marqueePhase()));
+                CategoryPanel.FONT_SMALL.drawString(poseStack,
+                        visibleSlice(CategoryPanel.FONT_SMALL, keyText, keyAvailable, offset),
+                        keyRight - keyAvailable, this.posY + 4.0f, keyColor);
+            }
         }
         if (hasSettings) {
             String marker = this.isExpanded ? "-" : "+";
@@ -204,7 +221,43 @@ public class ModuleElement extends UIElement {
         if (name == null || name.isEmpty()) {
             name = String.valueOf(keyCode);
         }
-        return CategoryPanel.fit(CategoryPanel.FONT_SMALL, name.toUpperCase(Locale.ROOT), 34.0f);
+        return name.toUpperCase(Locale.ROOT);
+    }
+
+    /** 源 ModuleRow 的 5000ms 跑马灯：两端各停 800ms，单程 1700ms。 */
+    private static float marqueePhase() {
+        long elapsed = Math.floorMod(System.nanoTime() / 1_000_000L, MARQUEE_PERIOD_MS);
+        long travel = (MARQUEE_PERIOD_MS - 2L * MARQUEE_PAUSE_MS) / 2L;
+        if (elapsed < MARQUEE_PAUSE_MS) {
+            return 0.0f;
+        }
+        if (elapsed < MARQUEE_PAUSE_MS + travel) {
+            return (elapsed - MARQUEE_PAUSE_MS) / (float) travel;
+        }
+        if (elapsed < 2L * MARQUEE_PAUSE_MS + travel) {
+            return 1.0f;
+        }
+        return Math.max(0.0f, 1.0f - (elapsed - 2L * MARQUEE_PAUSE_MS - travel) / (float) travel);
+    }
+
+    private static String visibleSlice(CustomFont font, String text, float maxWidth, float scroll) {
+        if (text == null || text.isEmpty() || maxWidth <= 0.0f) {
+            return "";
+        }
+        int length = text.length();
+        float skip = Math.max(0.0f, scroll);
+        int start = 0;
+        while (start < length && font.getStringWidth(text.substring(0, start + 1)) < skip) {
+            start++;
+        }
+        int end = start;
+        while (end < length && font.getStringWidth(text.substring(start, end + 1)) <= maxWidth) {
+            end++;
+        }
+        if (end == start) {
+            end = Math.min(length, start + 1);
+        }
+        return text.substring(start, end);
     }
 
     @Override

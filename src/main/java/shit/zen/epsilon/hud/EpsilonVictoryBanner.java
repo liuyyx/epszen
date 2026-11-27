@@ -342,7 +342,11 @@ public class EpsilonVictoryBanner extends HudElement {
             context.drawRectXYWH(dividerX, y + 10.0f * uiScale, uiScale,
                     Math.max(0.0f, layout.height() - 20.0f * uiScale), paint.setColor(withAlpha(HAIRLINE, alpha)));
         }
-        // Epsilon's QQ avatar texture and its outline are not available on 1.20.1.
+        // The source reads the local QQ client account partition (or Tencent Files directory)
+        // and downloads that QQ number's avatar from q1.qlogo.cn into a DynamicTexture; it
+        // falls back to the Steve texture when no local QQ account exists. This port has no
+        // QQ account/avatar API or texture: EpsilonFriendManager stores names only. Drawing a
+        // substitute square would be a fake, so the identity module keeps only its hairline.
     }
 
     private void drawMessage(DrawContext context, Layout layout, String bannerTitle, String bannerSubtitle,

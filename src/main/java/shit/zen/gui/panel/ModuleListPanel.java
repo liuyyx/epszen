@@ -53,6 +53,8 @@ public class ModuleListPanel {
     private static final float SCROLL_IDLE_WIDTH = 3.5f;
     private static final float SCROLL_HOVER_WIDTH = 2.5f;
     private static final float SCROLL_RIGHT_INSET = 2.5f;
+    private static final long MARQUEE_PERIOD_MS = 5000L;
+    private static final long MARQUEE_PAUSE_MS = 800L;
 
     private final Map<Module, Float> hoverAnimations = new HashMap<>();
     private final Map<Module, Float> selectedAnimations = new HashMap<>();
@@ -286,13 +288,19 @@ public class ModuleListPanel {
 
             String bindName = module.getBind().getName();
             if (bindName != null && !bindName.isEmpty() && !bindName.equalsIgnoreCase("None")) {
+                String upperName = bindName.toUpperCase(Locale.ROOT);
+                float availableWidth = Math.max(0.0f, KEYBIND_CLIP_WIDTH * scale);
                 float keyRight = switchX - KEYBIND_TOGGLE_GAP * scale;
-                float keyWidth = Math.min(GlHelper.getStringWidth(bindName.toUpperCase(Locale.ROOT), keybindFont),
-                        KEYBIND_CLIP_WIDTH * scale);
-                GlHelper.drawText(clipText(bindName.toUpperCase(Locale.ROOT), keybindFont,
-                                Math.max(0.0f, KEYBIND_CLIP_WIDTH * scale)),
-                        Math.min(keyRight, keyRight - keyWidth), subtitleY, keybindFont,
-                        applyAlpha(EpsilonGuiTheme.TEXT_MUTED.getRGB(), alpha));
+                float keyWidth = Math.max(0.0f, GlHelper.getStringWidth(upperName, keybindFont));
+                int keyColor = applyAlpha(EpsilonGuiTheme.TEXT_MUTED.getRGB(), alpha);
+                if (keyWidth <= availableWidth + 0.5f) {
+                    GlHelper.drawText(upperName, keyRight - keyWidth, subtitleY, keybindFont, keyColor);
+                } else if (availableWidth > 0.0f) {
+                    float overflow = Math.max(0.0f, keyWidth - availableWidth);
+                    float offset = Math.max(0.0f, Math.min(overflow, overflow * marqueePhase()));
+                    GlHelper.drawText(visibleSlice(keybindFont, upperName, availableWidth, offset),
+                            keyRight - availableWidth, subtitleY, keybindFont, keyColor);
+                }
             }
 
             this.drawSwitch(switchX, switchY, toggle, switchHover, scale, alpha);
@@ -539,6 +547,43 @@ public class ModuleListPanel {
             candidate = candidate.substring(0, candidate.length() - 1);
         }
         return candidate + ellipsis;
+    }
+
+    /** 源 ModuleRow 的 5000ms 跑马灯：两端各停 800ms，单程 1700ms。 */
+    private static float marqueePhase() {
+        long elapsed = Math.floorMod(System.nanoTime() / 1_000_000L, MARQUEE_PERIOD_MS);
+        long travel = (MARQUEE_PERIOD_MS - 2L * MARQUEE_PAUSE_MS) / 2L;
+        if (elapsed < MARQUEE_PAUSE_MS) {
+            return 0.0f;
+        }
+        if (elapsed < MARQUEE_PAUSE_MS + travel) {
+            return (elapsed - MARQUEE_PAUSE_MS) / (float) travel;
+        }
+        if (elapsed < 2L * MARQUEE_PAUSE_MS + travel) {
+            return 1.0f;
+        }
+        return Math.max(0.0f, 1.0f - (elapsed - 2L * MARQUEE_PAUSE_MS - travel) / (float) travel);
+    }
+
+    /** 按像素宽度裁切文本；超宽时用滚动偏移模拟源工程的 marqueeText 剪裁区。 */
+    private static String visibleSlice(FontRenderer font, String text, float maxWidth, float scroll) {
+        if (text == null || text.isEmpty() || maxWidth <= 0.0f) {
+            return "";
+        }
+        int length = text.length();
+        float skip = Math.max(0.0f, scroll);
+        int start = 0;
+        while (start < length && font.getWidth(text.substring(0, start + 1)) < skip) {
+            start++;
+        }
+        int end = start;
+        while (end < length && font.getWidth(text.substring(start, end + 1)) <= maxWidth) {
+            end++;
+        }
+        if (end == start) {
+            end = Math.min(length, start + 1);
+        }
+        return text.substring(start, end);
     }
 
     private static boolean isPointInRect(double x, double y, float rx, float ry, float rw, float rh) {

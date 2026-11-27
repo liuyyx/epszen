@@ -29,6 +29,12 @@ public class EpsilonFlight extends Module {
     @EventTarget
     public void onMotion(MotionEvent event) {
         if (mc.player == null || mc.level == null) return;
+        // Epsilon hooks SendPositionEvent at the HEAD of LocalPlayer.sendPosition,
+        // but Flight only writes delta movement, consumed by the NEXT tick's move.
+        // OpenZen's MotionEvent post fires at the tail of that same sendPosition
+        // call, so the delta lands on the same next tick. PacketEvent.Send is not
+        // used: it also fires for synthetic position packets from other modules
+        // (Criticals, Phase, ...), which would spuriously re-apply flight movement.
         if (!event.isPost()) return;
 
         double y = 0.0;

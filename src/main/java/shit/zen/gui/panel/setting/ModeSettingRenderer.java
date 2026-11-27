@@ -1,12 +1,12 @@
 package shit.zen.gui.panel.setting;
 
-import java.awt.Color;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
 import net.minecraft.client.gui.GuiGraphics;
 import shit.zen.ClientBase;
+import shit.zen.epsilon.gui.EpsilonGuiTheme;
 import shit.zen.gui.PanelClickGui;
 import shit.zen.render.FontPresets;
 import shit.zen.render.FontRenderer;
@@ -22,16 +22,17 @@ import shit.zen.utils.render.RenderUtil;
  * click opens a popup list where the active mode is highlighted with PRIMARY.
  */
 public class ModeSettingRenderer extends ClientBase implements SettingRenderer {
-    private static final int TEXT_PRIMARY = new Color(230, 224, 233, 255).getRGB();
-    private static final int TEXT_SECONDARY = new Color(202, 196, 208, 255).getRGB();
-    private static final int TEXT_MUTED = new Color(147, 143, 153, 255).getRGB();
-    private static final int TEXT_GLOW = new Color(230, 224, 233, 60).getRGB();
-    private static final int SURFACE_LOW = new Color(29, 27, 32, 240).getRGB();
-    private static final int SURFACE = new Color(33, 31, 38, 244).getRGB();
-    private static final int SURFACE_HIGH = new Color(43, 41, 48, 248).getRGB();
-    private static final int OUTLINE_SOFT = new Color(147, 143, 153, 96).getRGB();
-    private static final int PRIMARY = new Color(208, 188, 255, 255).getRGB();
-    private static final int PRIMARY_CONTAINER = new Color(79, 55, 139, 236).getRGB();
+    // 结构色统一从 EpsilonGuiTheme 实时读取，保留源调色板数值。
+    private static int textPrimary() { return EpsilonGuiTheme.TEXT_PRIMARY_ARGB; }
+    private static int textSecondary() { return EpsilonGuiTheme.TEXT_SECONDARY_ARGB; }
+    private static int textMuted() { return EpsilonGuiTheme.TEXT_MUTED_ARGB; }
+    private static int textGlow() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, 60).getRGB(); }
+    private static int surfaceLow() { return EpsilonGuiTheme.SURFACE_CONTAINER_LOW_ARGB; }
+    private static int surface() { return EpsilonGuiTheme.SURFACE_CONTAINER_ARGB; }
+    private static int surfaceHigh() { return EpsilonGuiTheme.SURFACE_CONTAINER_HIGH_ARGB; }
+    private static int outlineSoft() { return EpsilonGuiTheme.OUTLINE_SOFT_ARGB; }
+    private static int primary() { return EpsilonGuiTheme.PRIMARY_ARGB; }
+    private static int primaryContainer() { return EpsilonGuiTheme.PRIMARY_CONTAINER_ARGB; }
 
     private static final float ROW_HEIGHT = 24.0f;
     private static final float CHIP_HEIGHT = 16.0f;
@@ -70,15 +71,15 @@ public class ModeSettingRenderer extends ClientBase implements SettingRenderer {
         FontRenderer nameFont = FontPresets.epsilonDefault(Math.max(6.0f, 13.0f * scale));
         float nameY = y + (layout.rowHeight - nameFont.getMetrics().capHeight()) * 0.5f;
         TextGlow.drawGlowText(modeSetting.getName(), x, nameY, nameFont,
-                withAlpha(value == null ? TEXT_MUTED : TEXT_PRIMARY, alpha),
-                withAlpha(TEXT_GLOW, alpha), 4.0f * scale);
+                withAlpha(value == null ? textMuted() : textPrimary(), alpha),
+                withAlpha(textGlow(), alpha), 4.0f * scale);
 
         int chipRadius = Math.max(1, layout.chipHeight / 2);
         rounded(guiGraphics, layout.chipX, layout.chipY, layout.chipWidth, layout.chipHeight,
-                chipRadius, withAlpha(lerpArgb(OUTLINE_SOFT, PRIMARY, chipHover * 0.7f + openProgress * 0.3f), alpha));
+                chipRadius, withAlpha(lerpArgb(outlineSoft(), primary(), chipHover * 0.7f + openProgress * 0.3f), alpha));
         int inset = Math.max(1, Math.round(scale));
-        int chipFill = lerpArgb(SURFACE_LOW, SURFACE_HIGH, chipHover);
-        chipFill = lerpArgb(chipFill, PRIMARY_CONTAINER, openProgress * 0.75f);
+        int chipFill = lerpArgb(surfaceLow(), surfaceHigh(), chipHover);
+        chipFill = lerpArgb(chipFill, primaryContainer(), openProgress * 0.75f);
         rounded(guiGraphics, layout.chipX + inset, layout.chipY + inset,
                 layout.chipWidth - inset * 2L, layout.chipHeight - inset * 2L,
                 Math.max(0.0f, chipRadius - inset), withAlpha(chipFill, alpha));
@@ -89,10 +90,10 @@ public class ModeSettingRenderer extends ClientBase implements SettingRenderer {
         GlHelper.drawText(fitText(display, chipFont, layout.chipWidth - dim(CHEVRON_SPACE, scale)
                         - dim(CHIP_PADDING_X, scale) * 2L),
                 layout.chipX + dim(CHIP_PADDING_X, scale), chipTextY, chipFont,
-                withAlpha(value == null ? TEXT_MUTED : PRIMARY, alpha));
+                withAlpha(value == null ? textMuted() : primary(), alpha));
         drawChevron(guiGraphics, layout.chipX + layout.chipWidth - dim(8.0f, scale),
                 layout.chipY + layout.chipHeight * 0.5f, Math.max(2, dim(5.0f, scale)),
-                open, withAlpha(open ? PRIMARY : TEXT_MUTED, alpha));
+                open, withAlpha(open ? primary() : textMuted(), alpha));
 
         int expandedHeight = Math.min(layout.popupHeight,
                 Math.round(layout.popupHeight * openProgress));
@@ -174,9 +175,9 @@ public class ModeSettingRenderer extends ClientBase implements SettingRenderer {
                            Layout layout, int expandedHeight, int mouseX, int mouseY,
                            float alpha, float scale) {
         rounded(guiGraphics, layout.popupX, layout.popupY, layout.popupWidth, expandedHeight,
-                Math.max(1, dim(4.0f, scale)), withAlpha(SURFACE, alpha));
+                Math.max(1, dim(4.0f, scale)), withAlpha(surface(), alpha));
         rounded(guiGraphics, layout.popupX, layout.popupY, layout.popupWidth, expandedHeight,
-                Math.max(1, dim(4.0f, scale)), withAlpha(OUTLINE_SOFT, alpha * 0.8f));
+                Math.max(1, dim(4.0f, scale)), withAlpha(outlineSoft(), alpha * 0.8f));
 
         Map<String, Float> optionHovers = optionHoverAnimations.computeIfAbsent(setting, key -> new HashMap<>());
         FontRenderer optionFont = FontPresets.epsilonDefault(Math.max(5.0f, 11.0f * scale));
@@ -200,18 +201,18 @@ public class ModeSettingRenderer extends ClientBase implements SettingRenderer {
             boolean selected = Objects.equals(mode, value);
             if (selected) {
                 rounded(guiGraphics, layout.popupX, optionY, layout.popupWidth, visibleHeight,
-                        Math.max(1, dim(4.0f, scale)), withAlpha(PRIMARY_CONTAINER, alpha));
+                        Math.max(1, dim(4.0f, scale)), withAlpha(primaryContainer(), alpha));
                 RenderUtil.drawFilledRect(guiGraphics.pose(), layout.popupX + inset(scale),
                         optionY + inset(scale), Math.max(1, Math.round(2.0f * scale)),
-                        Math.max(0, visibleHeight - inset(scale) * 2), withAlpha(PRIMARY, alpha));
+                        Math.max(0, visibleHeight - inset(scale) * 2), withAlpha(primary(), alpha));
             }
             if (hover > 0.01f) {
                 rounded(guiGraphics, layout.popupX, optionY, layout.popupWidth, visibleHeight,
                         Math.max(1, dim(4.0f, scale)),
-                        withAlpha(TEXT_PRIMARY, alpha * hover * (12.0f / 255.0f)));
+                        withAlpha(textPrimary(), alpha * hover * (12.0f / 255.0f)));
             }
             float textY = optionY + (visibleHeight - optionFont.getMetrics().capHeight()) * 0.5f;
-            int textColor = selected ? PRIMARY : lerpArgb(TEXT_SECONDARY, TEXT_PRIMARY, hover);
+            int textColor = selected ? primary() : lerpArgb(textSecondary(), textPrimary(), hover);
             GlHelper.drawText(fitText(mode, optionFont,
                             layout.popupWidth - dim(12.0f, scale) - inset(scale) * 2L),
                     layout.popupX + dim(6.0f, scale) + inset(scale) * 2L,

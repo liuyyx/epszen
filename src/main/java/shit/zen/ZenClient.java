@@ -37,6 +37,7 @@ import shit.zen.patch.GameRendererPatch;
 import shit.zen.patch.HumanoidModelPatch;
 import shit.zen.patch.ItemInHandLayerPatch;
 import shit.zen.patch.ItemInHandRendererPatch;
+import shit.zen.patch.ItemEntityRendererPatch;
 import shit.zen.patch.ItemPatch;
 import shit.zen.patch.KeyboardHandlerPatch;
 import shit.zen.patch.KeyboardInputPatch;
@@ -50,6 +51,21 @@ import shit.zen.patch.PlayerPatch;
 import shit.zen.patch.PlayerTabOverlayPatch;
 import shit.zen.patch.TitleScreenPatch;
 import shit.zen.patch.TimerPatch;
+import shit.zen.patch.BannerRendererPatch;
+import shit.zen.patch.BeaconRendererPatch;
+import shit.zen.patch.BossHealthOverlayPatch;
+import shit.zen.patch.ChatComponentPatch;
+import shit.zen.patch.EnchantTableRendererPatch;
+import shit.zen.patch.FontPatch;
+import shit.zen.patch.GuiPatch;
+import shit.zen.patch.InventoryScreenPatch;
+import shit.zen.patch.HumanoidArmorLayerPatch;
+import shit.zen.patch.ItemRendererPatch;
+import shit.zen.patch.MapRendererMapInstancePatch;
+import shit.zen.patch.MapRendererPatch;
+import shit.zen.patch.ScreenEffectRendererPatch;
+import shit.zen.patch.SignRendererPatch;
+import shit.zen.patch.SpawnerRendererPatch;
 import shit.zen.asm.Bootstrap;
 import shit.zen.utils.rotation.RotationHandler;
 
@@ -218,6 +234,24 @@ public class ZenClient extends ClientBase {
         PatchRegistry.register(ItemPatch.class);
         PatchRegistry.register(PlayerTabOverlayPatch.class);
         PatchRegistry.register(FriendlyByteBufPatch.class);
+
+        // Epsilon No Render: vanilla GUI / renderer suppression hooks.
+        PatchRegistry.register(GuiPatch.class);
+        PatchRegistry.register(InventoryScreenPatch.class);
+        PatchRegistry.register(ScreenEffectRendererPatch.class);
+        PatchRegistry.register(BossHealthOverlayPatch.class);
+        PatchRegistry.register(ChatComponentPatch.class);
+        PatchRegistry.register(ItemRendererPatch.class);
+        PatchRegistry.register(HumanoidArmorLayerPatch.class);
+        PatchRegistry.register(ItemEntityRendererPatch.class);
+        PatchRegistry.register(SpawnerRendererPatch.class);
+        PatchRegistry.register(EnchantTableRendererPatch.class);
+        PatchRegistry.register(SignRendererPatch.class);
+        PatchRegistry.register(BannerRendererPatch.class);
+        PatchRegistry.register(BeaconRendererPatch.class);
+        PatchRegistry.register(MapRendererPatch.class);
+        PatchRegistry.register(MapRendererMapInstancePatch.class);
+        PatchRegistry.register(FontPatch.class);
 
         // Compatibility patch for Embeddium/Sodium's BlockOcclusionCache.
         // Always registered so the transformer can catch the class when it

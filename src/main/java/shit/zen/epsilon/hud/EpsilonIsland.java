@@ -1,19 +1,38 @@
 package shit.zen.epsilon.hud;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.gui.components.PlayerTabOverlay;
+import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.Style;
 import net.minecraft.network.protocol.game.ClientboundSetScorePacket;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Score;
+import net.minecraft.world.scores.Scoreboard;
+import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 import org.joml.Matrix4f;
+import shit.zen.hud.TabListInfo;
 import shit.zen.epsilon.modules.impl.combat.EpsilonKillAura;
 import shit.zen.epsilon.modules.impl.movement.EpsilonScaffold;
 import shit.zen.epsilon.modules.impl.player.EpsilonTimer;
@@ -45,11 +64,15 @@ import shit.zen.utils.math.Easings;
  * machine, priorities, animations and layout constants are reproduced here with
  * {@link DrawContext}, {@link FontRenderer} and OpenZen's real module/inventory state.</p>
  *
- * <p>The 26.2 source also runs higher-priority TabList (priority 5) and Windows/x64 SMTC Music
- * (priority 1) land instances plus an idle watermark. The tab-list takeover, SMTC service and
- * icon font have no 1.20.1 equivalent, so those panels and the text-glitch effect are documented
- * here instead of being faked. The palette still mirrors the source, including its status colors
- * used by the unported latency watermark.</p>
+ * <p>The source also runs a TabList panel (priority 5) and a Windows/x64 SMTC Music panel
+ * (priority 1). The TabList panel is ported here using 1.20.1's {@link PlayerInfo} and
+ * {@link PlayerTabOverlay} data. 1.20.1 has no {@code getTabListOrder()}, so the first
+ * comparator key is derived from the scoreboard's list-objective score, falling back to
+ * the team's position in the scoreboard's sorted team names. Spectators still sort last.
+ * Music is deliberately not faked: SMTC is a Windows media-session API and the source
+ * snapshot exposes title/artist/cover data that Java running on Minecraft 1.20.1 cannot read.
+ * The text-glitch effect also has no 1.20.1 equivalent. The palette is preserved, including the
+ * colors used by the unported latency watermark.</p>
  */
 public class EpsilonIsland extends HudElement {
 
@@ -94,11 +117,82 @@ public class EpsilonIsland extends HudElement {
     private static final String BALANCE_TITLE = "Timer Balance";
     private static final float BALANCE_GAP = 5.0f;
 
+
+    // Source TabListInstance layout, already multiplied by its UI_SCALE of 0.7f.
+    private static final float TAB_OUTER_PADDING = 12.0f * 0.7f;
+    private static final float TAB_INNER_PADDING = 8.0f * 0.7f;
+    private static final float TAB_HEADER_FOOTER_PADDING_Y = 4.0f * 0.7f;
+    private static final float TAB_LIST_INNER_PADDING_Y = 4.0f * 0.7f;
+    private static final float TAB_ROW_HEIGHT = 22.0f * 0.7f;
+    private static final float TAB_HEADER_LINE_HEIGHT = 18.0f * 0.7f;
+    private static final float TAB_COL_GAP = 8.0f * 0.7f;
+    private static final float TAB_LINE_GAP = 8.0f * 0.7f;
+    private static final int TAB_MAX_ROWS_PER_COL = 20;
+    private static final int TAB_MAX_COLS = 4;
+    private static final float TAB_HEAD_SIZE = 12.0f * 0.7f;
+    private static final float TAB_HEAD_GAP = 6.0f * 0.7f;
+    private static final float TAB_HEAD_OUTLINE_WIDTH = 0.5f * 0.7f;
+    private static final float TAB_PING_GAP = 8.0f * 0.7f;
+    private static final float TAB_PING_ICON_WIDTH = 16.0f * 0.7f;
+    private static final float TAB_PING_BAR_WIDTH = 2.5f * 0.7f;
+    private static final float TAB_PING_BAR_GAP = 1.0f * 0.7f;
+    private static final float TAB_PING_MAX_HEIGHT = 11.0f * 0.7f;
+    private static final float TAB_SCORE_GAP = 8.0f * 0.7f;
+    private static final float TAB_TEXT_SHADOW_OFFSET = 0.65f * 0.7f;
+    private static final float TAB_RADIUS = 0.15f;
+    private static final FontRenderer TAB_ROW_FONT = FontPresets.epsilonDefault(12.0f);
+    private static final FontRenderer TAB_HEADER_FONT = FontPresets.epsilonDefault(14.0f);
+    private static final int TAB_ROW_EVEN = argb(255, 255, 255, 0x25);
+    private static final int TAB_ROW_ODD = argb(255, 255, 255, 0x15);
+    private static final int TAB_HEADER_FOOTER = argb(0, 0, 0, 0x30);
+    private static final int TAB_TEXT_DEFAULT = argb(0xF0, 0xF0, 0xF0, 255);
+    private static final int TAB_TEXT_HEADER = WHITE;
+    private static final int TAB_TEXT_SCORE = argb(0xFF, 0xFF, 0x55, 255);
+    private static final int TAB_TEXT_SHADOW = argb(0, 0, 0, 160);
+    private static final int TAB_HEAD_OUTLINE = argb(255, 255, 255, 0x30);
+    private static final int TAB_PING_BACKGROUND = argb(255, 255, 255, 0x40);
+    private static final int TAB_PING_GOOD = argb(0x55, 0xFF, 0x55, 255);
+    private static final int TAB_PING_MEDIUM = argb(0xFF, 0xFF, 0x55, 255);
+    private static final int TAB_PING_BAD = argb(0xFF, 0x55, 0x55, 255);
+    /** Rebuilds the source comparator with a 1.20.1-derived tab-list-order key. */
+    private static Comparator<PlayerInfo> tabComparator(Map<String, Integer> orderScores,
+                                                        Map<String, Integer> teamRanks) {
+        return Comparator
+                .comparingInt((PlayerInfo info) -> -tabListOrder(info, orderScores, teamRanks))
+                .thenComparingInt(info -> info.getGameMode() == GameType.SPECTATOR ? 1 : 0)
+                .thenComparing(info -> {
+                    PlayerTeam team = info.getTeam();
+                    return team == null ? "" : team.getName();
+                })
+                .thenComparing(info -> info.getProfile().getName(), String.CASE_INSENSITIVE_ORDER);
+    }
+
+    /**
+     * 26.2 receives an explicit tab-list order per player. 1.20.1 has no such field, so
+     * use the server-controlled list-objective score first and the team's reverse rank in
+     * the scoreboard's sorted team names as a stable fallback.
+     */
+    private static int tabListOrder(PlayerInfo info, Map<String, Integer> orderScores,
+                                    Map<String, Integer> teamRanks) {
+        if (info == null || info.getProfile() == null || orderScores == null || teamRanks == null) {
+            return 0;
+        }
+        String name = info.getProfile().getName();
+        Integer score = name == null ? null : orderScores.get(name);
+        if (score != null) {
+            return Mth.clamp(score, -1_000_000, 1_000_000);
+        }
+        PlayerTeam team = info.getTeam();
+        Integer rank = team == null ? null : teamRanks.get(team.getName());
+        return rank == null ? 0 : rank;
+    }
+
     private final BooleanSetting targetHud = new BooleanSetting("Target", true);
     private final BooleanSetting scaffoldBlocks = new BooleanSetting("Scaffold Blocks", true);
     private final BooleanSetting timerBalance = new BooleanSetting("Timer Balance", true);
-    // Source also exposes "Tab List" (priority 5) and "Music" (Windows/x64 SMTC, priority 1).
-    // MC 1.20.1 has neither the 26.2 tab-list takeover hook nor SmtcService, so no fake settings.
+    private final BooleanSetting tabList = new BooleanSetting("Tab List", true);
+    // Source also exposes "Music" (Windows/x64 SMTC; title/artist/cover art). Java on 1.20.1
+    // cannot read a Windows media session, so no setting or panel is registered for it.
     private final BooleanSetting backgroundBlur = new BooleanSetting("Background Blur", true);
     private final NumberSetting blurStrength = new NumberSetting("Blur Strength", 5.0, 1.0, 20.0, 1.0, this.backgroundBlur::getValue);
     public final ColorSetting backgroundColor = new ColorSetting("Background Color", new java.awt.Color(15, 15, 15, 50));
@@ -109,6 +203,23 @@ public class EpsilonIsland extends HudElement {
     public final NumberSetting outlineWidth = new NumberSetting("Outline Width", 1.0, 0.1, 3.0, 0.1, this.outline::getValue);
     public final ColorSetting outlineColor = new ColorSetting("Outline Color", new java.awt.Color(0, 0, 0, 125));
 
+
+    private final List<TabEntry> tabEntries = new ArrayList<>();
+    private final List<List<TabSegment>> tabHeaderLines = new ArrayList<>();
+    private final List<List<TabSegment>> tabFooterLines = new ArrayList<>();
+    private final float[] tabColumnWidths = new float[TAB_MAX_COLS];
+    private boolean tabShowScore;
+    private int tabColumns = 1;
+    private int tabRows;
+    private float tabMaxNameWidth;
+    private float tabMaxScoreWidth;
+    private float tabListWidth;
+    private float tabListHeight;
+    private float tabHeaderBoxHeight;
+    private float tabFooterBoxHeight;
+    private float tabTargetWidth;
+    private float tabTargetHeight;
+    private float tabRadius;
     private final Map<String, Float> scoreboardHealth = new ConcurrentHashMap<>();
     private final FloatAnim widthAnim = new FloatAnim(BASE_WIDTH, 220.0f, true);
     private final FloatAnim heightAnim = new FloatAnim(BASE_HEIGHT, 220.0f, true);
@@ -218,6 +329,8 @@ public class EpsilonIsland extends HudElement {
             drawTarget(drawContext, width, height, alpha);
         } else if (this.panel == Panel.BALANCE) {
             drawBalance(drawContext, width, height, alpha, now);
+        } else if (this.panel == Panel.TAB_LIST) {
+            drawTabList(drawContext, width, alpha);
         }
         drawContext.restore();
 
@@ -227,6 +340,10 @@ public class EpsilonIsland extends HudElement {
 
     private void update(long now, float elapsedMs) {
         updateTarget(now);
+        boolean tabActive = isTabListActive();
+        if (tabActive) {
+            updateTabList();
+        }
 
         boolean blocksActive = this.scaffoldBlocks.getValue()
                 && EpsilonScaffold.INSTANCE != null && EpsilonScaffold.INSTANCE.isEnabled();
@@ -238,7 +355,8 @@ public class EpsilonIsland extends HudElement {
             this.maxBalance = Math.max(1L, timer.getMaxBalance());
         }
 
-        Panel next = blocksActive ? Panel.BLOCKS
+        Panel next = tabActive ? Panel.TAB_LIST
+                : blocksActive ? Panel.BLOCKS
                 : this.target != null ? Panel.TARGET
                 : balanceActive ? Panel.BALANCE
                 : Panel.NONE;
@@ -260,7 +378,11 @@ public class EpsilonIsland extends HudElement {
         float targetWidth = BASE_WIDTH;
         float targetHeight = BASE_HEIGHT;
         float targetRadius = 1.0f;
-        if (this.panel == Panel.BLOCKS) {
+        if (this.panel == Panel.TAB_LIST) {
+            targetWidth = this.tabTargetWidth;
+            targetHeight = this.tabTargetHeight;
+            targetRadius = this.tabRadius;
+        } else if (this.panel == Panel.BLOCKS) {
             targetWidth = BLOCK_PADDING * 2.0f + BLOCK_ICON_SIZE + BLOCK_GAP + BLOCK_RING_SIZE;
             targetHeight = BLOCK_PADDING * 2.0f + Math.max(BLOCK_ICON_SIZE, BLOCK_RING_SIZE);
             targetRadius = 1.0f;
@@ -285,6 +407,327 @@ public class EpsilonIsland extends HudElement {
         this.heightAnim.set(targetHeight, now);
         this.radiusAnim.set(targetRadius, now);
         this.contentAlpha.set(this.panel == Panel.NONE ? 0.0f : 1.0f, now);
+    }
+
+    /** Same takeover condition as the source's Island.isTabListActive(). */
+    public boolean isTabListActive() {
+        return this.tabList.getValue() && mc != null && mc.player != null && mc.level != null
+                && mc.screen == null && mc.options.keyPlayerList.isDown();
+    }
+
+    private void updateTabList() {
+        this.tabEntries.clear();
+        this.tabHeaderLines.clear();
+        this.tabFooterLines.clear();
+        this.tabMaxNameWidth = 0.0f;
+        this.tabMaxScoreWidth = 0.0f;
+
+        Scoreboard scoreboard = mc.level == null ? null : mc.level.getScoreboard();
+        Objective objective = scoreboard == null ? null : scoreboard.getDisplayObjective(Scoreboard.DISPLAY_SLOT_LIST);
+        this.tabShowScore = objective != null && objective.getRenderType() != ObjectiveCriteria.RenderType.HEARTS;
+        Map<String, Integer> scores = new HashMap<>();
+        if (this.tabShowScore) {
+            for (Score score : scoreboard.getPlayerScores(objective)) {
+                scores.put(score.getOwner(), score.getScore());
+            }
+        }
+        Collection<PlayerInfo> listed = mc.getConnection() == null
+                ? List.of() : mc.getConnection().getListedOnlinePlayers();
+        List<PlayerInfo> players = new ArrayList<>(listed);
+        Map<String, Integer> teamRanks = new HashMap<>();
+        if (scoreboard != null) {
+            List<String> teamNames = new ArrayList<>();
+            for (PlayerTeam team : scoreboard.getTeams()) {
+                if (team != null && team.getName() != null) {
+                    teamNames.add(team.getName());
+                }
+            }
+            teamNames.sort(String.CASE_INSENSITIVE_ORDER);
+            for (int index = 0; index < teamNames.size(); index++) {
+                teamRanks.put(teamNames.get(index), teamNames.size() - index);
+            }
+        }
+        players.sort(tabComparator(scores, teamRanks));
+        PlayerTabOverlay overlay = mc.gui.getTabList();
+        for (PlayerInfo info : players) {
+            List<TabSegment> display = flattenTabComponent(
+                    overlay.getNameForDisplay(info), tabTeamColor(info.getTeam()), TAB_ROW_FONT);
+            String scoreText = null;
+            float scoreWidth = 0.0f;
+            if (this.tabShowScore) {
+                Integer value = scores.get(info.getProfile().getName());
+                if (value != null) {
+                    scoreText = Integer.toString(value);
+                    scoreWidth = TAB_ROW_FONT.getWidth(scoreText);
+                }
+            }
+            this.tabEntries.add(new TabEntry(info.getSkinLocation(), display,
+                    info.getLatency(), scoreText, scoreWidth));
+            this.tabMaxNameWidth = Math.max(this.tabMaxNameWidth, tabLineWidth(display));
+            this.tabMaxScoreWidth = Math.max(this.tabMaxScoreWidth, scoreWidth);
+        }
+
+        int total = Math.min(this.tabEntries.size(), TAB_MAX_COLS * TAB_MAX_ROWS_PER_COL);
+        if (this.tabEntries.size() > total) {
+            this.tabEntries.subList(total, this.tabEntries.size()).clear();
+        }
+        this.tabColumns = 1;
+        while (this.tabColumns < TAB_MAX_COLS
+                && Math.ceil(total / (double) this.tabColumns) > TAB_MAX_ROWS_PER_COL) {
+            this.tabColumns++;
+        }
+        this.tabRows = total == 0 ? 0 : (int) Math.ceil(total / (double) this.tabColumns);
+
+        float gapsWidth = TAB_COL_GAP * Math.max(0, this.tabColumns - 1);
+        float screenMaxWidth = Math.max(1.0f, mc.getWindow().getGuiScaledWidth() - 50.0f);
+        float maxColumnWidth = Math.max(1.0f, (screenMaxWidth - gapsWidth) / this.tabColumns);
+        float baseRowWidth = TAB_INNER_PADDING * 2.0f + TAB_HEAD_SIZE + TAB_HEAD_GAP + this.tabMaxNameWidth;
+        if (this.tabShowScore) {
+            baseRowWidth += TAB_SCORE_GAP + this.tabMaxScoreWidth;
+        }
+        baseRowWidth += TAB_PING_GAP + TAB_PING_ICON_WIDTH;
+        float columnWidth = Math.max(1.0f, Math.min(baseRowWidth, maxColumnWidth));
+        Arrays.fill(this.tabColumnWidths, columnWidth);
+        float contentWidth = columnWidth * this.tabColumns + gapsWidth;
+
+        splitTabLines(TabListInfo.header, this.tabHeaderLines);
+        splitTabLines(TabListInfo.footer, this.tabFooterLines);
+        this.tabHeaderBoxHeight = this.tabHeaderLines.isEmpty() ? 0.0f
+                : this.tabHeaderLines.size() * TAB_HEADER_LINE_HEIGHT + TAB_HEADER_FOOTER_PADDING_Y * 2.0f;
+        this.tabFooterBoxHeight = this.tabFooterLines.isEmpty() ? 0.0f
+                : this.tabFooterLines.size() * TAB_HEADER_LINE_HEIGHT + TAB_HEADER_FOOTER_PADDING_Y * 2.0f;
+
+        float maxLineWidth = 0.0f;
+        for (List<TabSegment> line : this.tabHeaderLines) maxLineWidth = Math.max(maxLineWidth, tabLineWidth(line));
+        for (List<TabSegment> line : this.tabFooterLines) maxLineWidth = Math.max(maxLineWidth, tabLineWidth(line));
+        this.tabListWidth = Math.max(contentWidth, maxLineWidth + TAB_INNER_PADDING * 2.0f);
+        if (this.tabListWidth > contentWidth) {
+            float extra = (this.tabListWidth - contentWidth) / this.tabColumns;
+            for (int i = 0; i < this.tabColumns; i++) this.tabColumnWidths[i] += extra;
+        }
+        this.tabListHeight = Math.max(1, this.tabRows) * TAB_ROW_HEIGHT + TAB_LIST_INNER_PADDING_Y * 2.0f;
+        float headerHeight = this.tabHeaderLines.isEmpty() ? 0.0f : this.tabHeaderBoxHeight + TAB_LINE_GAP;
+        float footerHeight = this.tabFooterLines.isEmpty() ? 0.0f : this.tabFooterBoxHeight + TAB_LINE_GAP;
+        this.tabTargetWidth = TAB_OUTER_PADDING * 2.0f + this.tabListWidth;
+        this.tabTargetHeight = TAB_OUTER_PADDING * 2.0f + headerHeight + this.tabListHeight + footerHeight;
+        float maxRadius = Math.min(this.tabListWidth, this.tabListHeight) * 0.5f;
+        this.tabRadius = Math.min(TAB_RADIUS * this.tabListWidth * 0.5f * 0.8f, maxRadius);
+    }
+
+    private void drawTabList(DrawContext context, float width, float alpha) {
+        if (this.tabListWidth <= 0.0f) return;
+        float left = (width - this.tabListWidth) * 0.5f;
+        float y = TAB_OUTER_PADDING;
+        if (!this.tabHeaderLines.isEmpty()) {
+            drawTabBlock(context, left, y, this.tabListWidth, this.tabHeaderBoxHeight,
+                    TAB_HEADER_FOOTER, alpha);
+            drawTabCenteredLines(context, this.tabHeaderLines, left, y,
+                    this.tabHeaderBoxHeight, alpha);
+            y += this.tabHeaderBoxHeight + TAB_LINE_GAP;
+        }
+
+        drawTabBlock(context, left, y, this.tabListWidth, this.tabListHeight,
+                this.tabRows % 2 == 0 ? TAB_ROW_ODD : TAB_ROW_EVEN, alpha);
+        context.save();
+        context.clip(Rectangle.ofXYWH(left, y, this.tabListWidth, this.tabListHeight));
+        if (this.tabEntries.isEmpty()) {
+            String empty = "Empty";
+            float textX = left + (this.tabListWidth - TAB_ROW_FONT.getWidth(empty)) * 0.5f;
+            drawTabText(context, empty, textX,
+                    y + (this.tabListHeight - TAB_ROW_FONT.getMetrics().getLineHeight()) * 0.5f,
+                    TAB_ROW_FONT, TAB_TEXT_DEFAULT, alpha);
+        } else {
+            float columnX = left;
+            for (int column = 0; column < this.tabColumns; column++) {
+                drawTabColumn(context, column, columnX, y + TAB_LIST_INNER_PADDING_Y,
+                        Math.max(0.0f, this.tabColumnWidths[column]), alpha);
+                columnX += this.tabColumnWidths[column] + TAB_COL_GAP;
+            }
+        }
+        context.restore();
+        y += this.tabListHeight + TAB_LINE_GAP;
+
+        if (!this.tabFooterLines.isEmpty()) {
+            drawTabBlock(context, left, y, this.tabListWidth, this.tabFooterBoxHeight,
+                    TAB_HEADER_FOOTER, alpha);
+            drawTabCenteredLines(context, this.tabFooterLines, left, y,
+                    this.tabFooterBoxHeight, alpha);
+        }
+    }
+
+    private void drawTabColumn(DrawContext context, int column, float columnX, float top,
+                               float columnWidth, float alpha) {
+        for (int row = 0; row < this.tabRows; row++) {
+            int index = row + column * this.tabRows;
+            if (index >= this.tabEntries.size()) break;
+            drawTabEntry(context, this.tabEntries.get(index), columnX, top + row * TAB_ROW_HEIGHT,
+                    columnWidth, alpha);
+        }
+    }
+
+    private void drawTabEntry(DrawContext context, TabEntry entry, float cellX, float cellY,
+                              float cellWidth, float alpha) {
+        float centerY = cellY + TAB_ROW_HEIGHT * 0.5f;
+        float x = cellX + TAB_INNER_PADDING;
+        float headY = centerY - TAB_HEAD_SIZE * 0.5f;
+        drawTabHead(context, entry.skin(), x, headY, alpha);
+        x += TAB_HEAD_SIZE + TAB_HEAD_GAP;
+        float textY = centerY - TAB_ROW_FONT.getMetrics().getLineHeight() * 0.5f;
+        for (TabSegment segment : entry.display()) {
+            drawTabText(context, segment.text(), x, textY, TAB_ROW_FONT, segment.color(), alpha);
+            x += segment.width();
+        }
+        float pingX = cellX + cellWidth - TAB_INNER_PADDING - TAB_PING_ICON_WIDTH;
+        drawTabPing(context, pingX, centerY, entry.latency(), alpha);
+        if (entry.scoreText() != null) {
+            float scoreX = pingX - TAB_SCORE_GAP - entry.scoreWidth();
+            drawTabText(context, entry.scoreText(), scoreX, textY, TAB_ROW_FONT, TAB_TEXT_SCORE, alpha);
+        }
+    }
+
+    private void drawTabHead(DrawContext context, ResourceLocation skin, float x, float y, float alpha) {
+        if (skin != null) {
+            AbstractTexture texture = mc.getTextureManager().getTexture(skin);
+            if (texture != null) {
+                Matrix4f pose = context.getPoseStack().last().pose();
+                RoundedRectShader shader = DrawContext.getRoundedRectShader();
+                shader.drawTextured(pose, x, y, x + TAB_HEAD_SIZE, y + TAB_HEAD_SIZE,
+                        0.0f, 0.0f, 0.0f, 0.0f, withAlpha(WHITE, alpha), texture.getId(),
+                        0.125f, 0.125f, 0.25f, 0.25f);
+                shader.drawTextured(pose, x, y, x + TAB_HEAD_SIZE, y + TAB_HEAD_SIZE,
+                        0.0f, 0.0f, 0.0f, 0.0f, withAlpha(WHITE, alpha), texture.getId(),
+                        0.625f, 0.125f, 0.75f, 0.25f);
+            }
+        }
+        try (Paint paint = new Paint()) {
+            paint.setColor(withAlpha(TAB_HEAD_OUTLINE, alpha));
+            paint.setStrokeCap(Paint.StrokeCap.STROKE);
+            paint.setStrokeWidth(Math.max(0.0f, TAB_HEAD_OUTLINE_WIDTH));
+            context.drawRectXYWH(x, y, TAB_HEAD_SIZE, TAB_HEAD_SIZE, paint);
+        }
+    }
+
+    private void drawTabPing(DrawContext context, float x, float centerY, int latency, float alpha) {
+        int strength;
+        if (latency < 0) strength = 0;
+        else if (latency < 150) strength = 5;
+        else if (latency < 300) strength = 4;
+        else if (latency < 600) strength = 3;
+        else if (latency < 1000) strength = 2;
+        else strength = 1;
+        int active = strength >= 4 ? TAB_PING_GOOD : strength >= 2 ? TAB_PING_MEDIUM : TAB_PING_BAD;
+        float bottom = centerY + TAB_PING_MAX_HEIGHT * 0.5f;
+        try (Paint paint = new Paint()) {
+            for (int i = 1; i <= 5; i++) {
+                float barHeight = TAB_PING_MAX_HEIGHT / 5.0f * i;
+                float barX = x + (i - 1) * (TAB_PING_BAR_WIDTH + TAB_PING_BAR_GAP);
+                paint.setColor(withAlpha(i <= strength ? active : TAB_PING_BACKGROUND, alpha));
+                context.drawRectXYWH(barX, bottom - barHeight,
+                        TAB_PING_BAR_WIDTH, barHeight, paint);
+            }
+        }
+    }
+
+    private void drawTabBlock(DrawContext context, float x, float y, float width, float height,
+                              int color, float alpha) {
+        if (width <= 0.0f || height <= 0.0f) return;
+        float radius = Math.max(0.0f, Math.min(TAB_RADIUS * this.tabListWidth * 0.5f * 0.8f,
+                Math.min(width, height) * 0.5f));
+        try (Paint paint = new Paint()) {
+            paint.setColor(withAlpha(color, alpha));
+            context.drawRoundedRect(RoundedRectangle.ofXYWHR(x, y, width, height, radius), paint);
+        }
+    }
+
+    private void drawTabCenteredLines(DrawContext context, List<List<TabSegment>> lines, float left,
+                                      float top, float boxHeight, float alpha) {
+        float contentTop = top + (boxHeight - lines.size() * TAB_HEADER_LINE_HEIGHT) * 0.5f;
+        for (int i = 0; i < lines.size(); i++) {
+            List<TabSegment> line = lines.get(i);
+            float x = Math.round(left + (this.tabListWidth - tabLineWidth(line)) * 0.5f);
+            float y = contentTop + i * TAB_HEADER_LINE_HEIGHT
+                    + (TAB_HEADER_LINE_HEIGHT - TAB_HEADER_FONT.getMetrics().getLineHeight()) * 0.5f;
+            for (TabSegment segment : line) {
+                drawTabText(context, segment.text(), x, y, TAB_HEADER_FONT, segment.color(), alpha);
+                x += segment.width();
+            }
+        }
+    }
+
+    private static void drawTabText(DrawContext context, String text, float x, float y,
+                                    FontRenderer font, int color, float alpha) {
+        if (text == null || text.isEmpty()) return;
+        try (Paint paint = new Paint()) {
+            paint.setColor(withAlpha(TAB_TEXT_SHADOW, alpha));
+            context.drawString(text, x + TAB_TEXT_SHADOW_OFFSET, y + TAB_TEXT_SHADOW_OFFSET, font, paint);
+            paint.setColor(withAlpha(color, alpha));
+            context.drawString(text, x, y, font, paint);
+        }
+    }
+
+    private static int tabTeamColor(PlayerTeam team) {
+        ChatFormatting formatting = team == null ? null : team.getColor();
+        Integer rgb = formatting == null ? null : formatting.getColor();
+        return rgb == null ? TAB_TEXT_DEFAULT : 0xFF000000 | rgb;
+    }
+
+    private static void splitTabLines(Component component, List<List<TabSegment>> output) {
+        if (component == null) return;
+        String value = component.getString();
+        if (value == null || value.isEmpty()) return;
+        for (String line : value.split("\\n", -1)) {
+            List<TabSegment> segments = flattenTabComponent(
+                    Component.literal(line), TAB_TEXT_HEADER, TAB_HEADER_FONT);
+            if (!segments.isEmpty()) output.add(segments);
+        }
+    }
+
+    private static List<TabSegment> flattenTabComponent(Component component, int fallback,
+                                                        FontRenderer font) {
+        List<TabSegment> output = new ArrayList<>();
+        component.visit((style, text) -> {
+            TextColor styleColor = style.getColor();
+            int base = styleColor == null ? fallback : 0xFF000000 | styleColor.getValue();
+            int current = base;
+            StringBuilder builder = new StringBuilder();
+            for (int i = 0; i < text.length(); i++) {
+                char character = text.charAt(i);
+                if (character == '\u00a7' && i + 1 < text.length()) {
+                    char code = Character.toLowerCase(text.charAt(i + 1));
+                    if (code == 'r') {
+                        flushTabSegment(output, builder, current, font);
+                        current = base;
+                    } else {
+                        ChatFormatting formatting = ChatFormatting.getByCode(code);
+                        Integer rgb = formatting == null ? null : formatting.getColor();
+                        if (rgb != null) {
+                            flushTabSegment(output, builder, current, font);
+                            current = 0xFF000000 | rgb;
+                        }
+                    }
+                    i++;
+                    continue;
+                }
+                builder.append(character == '\n' ? ' ' : character);
+            }
+            flushTabSegment(output, builder, current, font);
+            return Optional.empty();
+        }, Style.EMPTY);
+        return output;
+    }
+
+    private static void flushTabSegment(List<TabSegment> output, StringBuilder builder, int color,
+                                        FontRenderer font) {
+        if (builder.isEmpty()) return;
+        String text = builder.toString();
+        builder.setLength(0);
+        output.add(new TabSegment(text, color, font.getWidth(text)));
+    }
+
+    private static float tabLineWidth(List<TabSegment> line) {
+        float width = 0.0f;
+        for (TabSegment segment : line) width += segment.width();
+        return width;
     }
 
     private void updateTarget(long now) {
@@ -751,7 +1194,14 @@ public class EpsilonIsland extends HudElement {
     }
 
     private enum Panel {
-        NONE, BALANCE, TARGET, BLOCKS
+        NONE, TAB_LIST, BALANCE, TARGET, BLOCKS
+    }
+
+    private record TabSegment(String text, int color, float width) {
+    }
+
+    private record TabEntry(ResourceLocation skin, List<TabSegment> display, int latency,
+                            String scoreText, float scoreWidth) {
     }
 
     private static final class FloatAnim {

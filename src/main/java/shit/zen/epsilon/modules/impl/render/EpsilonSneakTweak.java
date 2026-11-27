@@ -20,21 +20,18 @@ import shit.zen.settings.impl.NumberSetting;
  * Port of Epsilon's Sneak Tweak module to MC 1.20.1 / OpenZen.
  *
  * <p>The original module is a state holder for three Epsilon mixins: one
- * overrides the crouching eye height on {@code Avatar.getDefaultDimensions},
- * one rewrites the {@code Camera.tick} eye-height smoothing constant and snaps
- * the camera on pose transitions, and one strips the server's POSE value from
- * incoming {@code ClientboundSetEntityDataPacket}s for the local player.</p>
+ * overrides the crouching eye height, one rewrites the {@code Camera.tick}
+ * eye-height smoothing and snaps the camera on pose transitions, and one strips
+ * the server's POSE value from incoming {@code ClientboundSetEntityDataPacket}s
+ * for the local player.</p>
  *
- * <p>Only the last one has a 1.20.1 OpenZen equivalent: {@link ReceivePacketEvent}
- * is dispatched on the client thread, so the packet can be filtered and applied
- * exactly as in the original. OpenZen has no hook for {@code getDefaultDimensions},
- * {@code Camera.tick}, or the eye-height lerp constant; its {@code SneakEvent} is
- * fired from {@code Entity.push} for entity-push cancellation and carries no eye
- * data. The dimension/camera half of the module is therefore deliberately not
- * emulated with field reflection — see the port report.</p>
- *
- * <p>The settings and the three original accessors are kept verbatim so that a
- * future patch can consume them without another config migration.</p>
+ * <p>The 1.20.1 consumers are {@code CameraPatch} (smoothing modifier and snap
+ * on {@code Camera.tick}) and {@code LivingEntityPatch} (crouch eye height on
+ * {@code LivingEntity.getEyeHeight(Pose, EntityDimensions)}). The packet filter
+ * below stays on {@link ReceivePacketEvent}. Where 26.2 rewrote the avatar's
+ * default dimensions, 1.20.1 stores the computed eye height on the entity, so
+ * the equivalent hook is the final eye-height calculation reached from
+ * {@code Entity.refreshDimensions()}.</p>
  */
 public class EpsilonSneakTweak extends Module {
 
@@ -98,10 +95,7 @@ public class EpsilonSneakTweak extends Module {
         refreshPlayerDimensions();
     }
 
-    /**
-     * Original accessor for the modified {@code Camera.tick} lerp constant.
-     * No OpenZen patch currently consumes it.
-     */
+    /** Original accessor for the modified {@code Camera.tick} lerp constant (used by CameraPatch). */
     public float getCameraSmoothingModifier(float defaultModifier) {
         if (this.isEnabled() && this.smoothing.getValue()) {
             return defaultModifier * (this.speedPercentage.getValue().floatValue() / 100.0f);
@@ -109,12 +103,12 @@ public class EpsilonSneakTweak extends Module {
         return defaultModifier;
     }
 
-    /** Original accessor for the camera snap on standing/crouching transitions. */
+    /** Original accessor for the camera snap on standing/crouching transitions (used by CameraPatch). */
     public boolean shouldSnapCameraEyeHeight() {
         return this.isEnabled() && !this.smoothing.getValue();
     }
 
-    /** Original accessor for the crouching eye-height override. */
+    /** Original accessor for the crouching eye-height override (used by LivingEntityPatch). */
     public float modifySneakingEyeHeight(float height) {
         if (mc != null && mc.options != null
                 && (mc.options.getCameraType().isFirstPerson() || this.thirdPersonEyeHeight.getValue())) {

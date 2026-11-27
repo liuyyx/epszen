@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import shit.zen.epsilon.manager.EpsilonNotificationManager;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.GameTickEvent;
 import shit.zen.event.impl.MotionEvent;
@@ -29,7 +30,6 @@ import shit.zen.settings.impl.ModeSetting;
 import shit.zen.settings.impl.NumberSetting;
 import shit.zen.utils.animation.Timer;
 import shit.zen.utils.game.MovementUtil;
-import shit.zen.utils.misc.ChatUtil;
 import shit.zen.utils.render.RenderUtil;
 
 /**
@@ -277,12 +277,17 @@ public class EpsilonXray extends Module {
     }
 
     private AABB getArea() {
-        int radius = this.plugin.is("New") ? Math.min(4, this.radius.getValue().intValue()) : this.radius.getValue().intValue();
-        int down = this.plugin.is("New") ? Math.min(3, this.down.getValue().intValue()) : this.down.getValue().intValue();
-        int up = this.plugin.is("New") ? Math.min(4, this.up.getValue().intValue()) : this.up.getValue().intValue();
+        int radius = Math.max(0, this.plugin.is("New") ? Math.min(4, this.radius.getValue().intValue()) : this.radius.getValue().intValue());
+        int down = Math.max(0, this.plugin.is("New") ? Math.min(3, this.down.getValue().intValue()) : this.down.getValue().intValue());
+        int up = Math.max(0, this.plugin.is("New") ? Math.min(4, this.up.getValue().intValue()) : this.up.getValue().intValue());
         return new AABB(
                 mc.player.getX() - radius, mc.player.getY() - down, mc.player.getZ() - radius,
                 mc.player.getX() + radius, mc.player.getY() + up, mc.player.getZ() + radius);
+    }
+
+    /** Whether Epsilon's WallHack see-through pass is active; consumed by the block-render patches. */
+    public boolean isWallHackActive() {
+        return this.isEnabled() && this.wallHack.getValue();
     }
 
     public boolean isCheckableOre(Block block) {
@@ -302,9 +307,9 @@ public class EpsilonXray extends Module {
     }
 
     private ArrayList<BlockPos> getBlocks() {
-        int radius = this.plugin.is("New") ? Math.min(4, this.radius.getValue().intValue()) : this.radius.getValue().intValue();
-        int down = this.plugin.is("New") ? Math.min(3, this.down.getValue().intValue()) : this.down.getValue().intValue();
-        int up = this.plugin.is("New") ? Math.min(4, this.up.getValue().intValue()) : this.up.getValue().intValue();
+        int radius = Math.max(0, this.plugin.is("New") ? Math.min(4, this.radius.getValue().intValue()) : this.radius.getValue().intValue());
+        int down = Math.max(0, this.plugin.is("New") ? Math.min(3, this.down.getValue().intValue()) : this.down.getValue().intValue());
+        int up = Math.max(0, this.plugin.is("New") ? Math.min(4, this.up.getValue().intValue()) : this.up.getValue().intValue());
 
         ArrayList<BlockPos> positions = new ArrayList<>();
         for (int x = (int) (mc.player.getX() - radius); x < mc.player.getX() + radius; x++) {
@@ -323,7 +328,7 @@ public class EpsilonXray extends Module {
     }
 
     private void log(String message) {
-        ChatUtil.print(false, "§7[§bXray§7] " + message);
+        EpsilonNotificationManager.INSTANCE.info("Xray", message);
     }
 
     public static class BlockMemory {

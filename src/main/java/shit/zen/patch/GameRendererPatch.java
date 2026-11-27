@@ -17,11 +17,14 @@ import shit.zen.ZenClient;
 import shit.zen.asm.Invocation;
 import shit.zen.event.impl.GlRenderEvent;
 import shit.zen.event.impl.Render2DEvent;
+import shit.zen.event.impl.AfterRender3DEvent;
+import shit.zen.render.DrawContext;
 import shit.zen.epsilon.modules.impl.render.EpsilonAspectRatio;
 import shit.zen.epsilon.modules.impl.render.EpsilonFullbright;
 import shit.zen.epsilon.modules.impl.render.EpsilonCameraClip;
 import shit.zen.epsilon.modules.impl.render.EpsilonFreeCamera;
 import shit.zen.epsilon.modules.impl.render.EpsilonTotemAnimation;
+import shit.zen.epsilon.modules.impl.render.EpsilonNoRender;
 import shit.zen.modules.impl.render.NoHurtCam;
 import shit.zen.render.Renderer;
 import shit.zen.utils.misc.ReflectionUtil;
@@ -59,6 +62,36 @@ public class GameRendererPatch {
         }
     }
 
+    /**
+     * Epsilon 26.2 applies full-screen filters in AfterRender3D: the level and
+     * its post chain are already on the main render target, the GUI projection
+     * is installed, and no HUD element has been drawn yet. 1.20.1 exposes no
+     * event at that boundary; the single {@code GuiGraphics} construction in
+     * {@code GameRenderer.render} sits exactly between the GUI projection
+     * setup and the nausea / item-activation / {@code Gui.render} passes, so
+     * that call site is used here. The existing post-{@code Gui.render} hook
+     * below stays where it is: it drives the 2D modules that intentionally
+     * draw on top of the HUD.
+     */
+    @Inject(
+            method = "render",
+            desc = "(FJZ)V",
+            at = @At(value = At.Type.AFTER_INVOKE,
+                    method = "net/minecraft/client/gui/GuiGraphics/<init>",
+                    desc = "(Lnet/minecraft/client/Minecraft;Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;)V")
+    )
+    public static void onAfterRender3D(GameRenderer gameRenderer, float partialTick, long nanoTime,
+                                       boolean renderLevel, CallbackInfo callbackInfo) {
+        if (!ZenClient.isReady()) {
+            return;
+        }
+        GuiGraphics graphics = new GuiGraphics(gameRenderer.getMinecraft(),
+                gameRenderer.getMinecraft().renderBuffers().bufferSource());
+        DrawContext drawContext = new DrawContext(graphics, graphics.pose());
+        ZenClient.getInstance().getEventBus().call(
+                new AfterRender3DEvent(graphics, graphics.pose(), drawContext, partialTick));
+    }
+
     @WrapInvoke(
             method = "getProjectionMatrix",
             desc = "(D)Lorg/joml/Matrix4f;",
@@ -89,6 +122,20 @@ public class GameRendererPatch {
     @Inject(method = "bobHurt", desc = "(Lcom/mojang/blaze3d/vertex/PoseStack;F)V", at = @At(At.Type.HEAD))
     public static void onBobHurt(GameRenderer gameRenderer, PoseStack poseStack, float partial, CallbackInfo callbackInfo) {
         if (ZenClient.isReady() && NoHurtCam.INSTANCE != null && NoHurtCam.INSTANCE.isEnabled()) {
+            callbackInfo.cancel();
+        }
+    }
+
+    // 26.2's Hud#extractConfusionOverlay is GameRenderer's nausea pass in 1.20.1.
+    @Inject(
+            method = "renderConfusionOverlay",
+            desc = "(Lnet/minecraft/client/gui/GuiGraphics;F)V",
+            at = @At(At.Type.HEAD)
+    )
+    public static void onRenderConfusionOverlay(GameRenderer gameRenderer, GuiGraphics graphics,
+                                                float strength, CallbackInfo callbackInfo) {
+        EpsilonNoRender noRender = EpsilonNoRender.INSTANCE;
+        if (noRender != null && noRender.isEnabled() && noRender.nausea.getValue()) {
             callbackInfo.cancel();
         }
     }
@@ -157,7 +204,11 @@ public class GameRendererPatch {
     public static void onRenderItemActivationAnimation(GameRenderer gameRenderer, int screenWidth,
                                                        int screenHeight, float partialTick,
                                                        CallbackInfo callbackInfo) {
-        if (EpsilonTotemAnimation.INSTANCE == null || !EpsilonTotemAnimation.INSTANCE.isEnabled()) {
+        boolean customTotem = EpsilonTotemAnimation.INSTANCE != null && EpsilonTotemAnimation.INSTANCE.isEnabled();
+        if (!customTotem) {
+            if (ScreenEffectRendererPatch.suppressVanillaTotem()) {
+                callbackInfo.cancel();
+            }
             return;
         }
         float width = Math.max(0, screenWidth);

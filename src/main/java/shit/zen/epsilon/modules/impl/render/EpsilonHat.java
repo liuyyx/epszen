@@ -109,7 +109,6 @@ public class EpsilonHat extends Module {
         int prevBlendDstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int prevBlendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
         int prevBlendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
-        float prevLineWidth = RenderSystem.getShaderLineWidth();
         float[] prevShaderColor = RenderSystem.getShaderColor().clone();
         BufferBuilder builder = Tesselator.getInstance().getBuilder();
         stack.pushPose();
@@ -136,18 +135,23 @@ public class EpsilonHat extends Module {
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
-            RenderSystem.lineWidth(2.0f);
-            builder.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR);
+            float[] outlineSegments = new float[pointCount * 6];
+            Color[] endpointColors = new Color[pointCount * 2];
             for (int i = 0; i < pointCount; i++) {
                 int next = (i + 1) % pointCount;
                 double[] p1 = this.positions[i];
                 double[] p2 = this.positions[next];
-                Color c1 = colors[i];
-                Color c2 = colors[next];
-                builder.vertex(matrix, (float) p1[0], 0.0f, (float) p1[1]).color(this.withAlpha(c1, 255).getRGB()).endVertex();
-                builder.vertex(matrix, (float) p2[0], 0.0f, (float) p2[1]).color(this.withAlpha(c2, 255).getRGB()).endVertex();
+                int offset = i * 6;
+                outlineSegments[offset] = (float) p1[0];
+                outlineSegments[offset + 1] = 0.0f;
+                outlineSegments[offset + 2] = (float) p1[1];
+                outlineSegments[offset + 3] = (float) p2[0];
+                outlineSegments[offset + 4] = 0.0f;
+                outlineSegments[offset + 5] = (float) p2[1];
+                endpointColors[i * 2] = this.withAlpha(colors[i], 255);
+                endpointColors[i * 2 + 1] = this.withAlpha(colors[next], 255);
             }
-            BufferUploader.drawWithShader(builder.end());
+            EpsilonRenderLines.gradientSegments(stack, outlineSegments, endpointColors, 2.0f);
 
             builder.begin(VertexFormat.Mode.TRIANGLE_FAN, DefaultVertexFormat.POSITION_COLOR);
             builder.vertex(matrix, 0.0f, (float) Math.max(0.0, radius / 2), 0.0f)
@@ -164,7 +168,6 @@ public class EpsilonHat extends Module {
                 builder.end().release();
             }
             RenderSystem.setShaderColor(prevShaderColor[0], prevShaderColor[1], prevShaderColor[2], prevShaderColor[3]);
-            RenderSystem.lineWidth(prevLineWidth);
             RenderSystem.depthMask(prevDepthMask);
             if (prevCull) {
                 RenderSystem.enableCull();

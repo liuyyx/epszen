@@ -9,6 +9,7 @@ import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import shit.zen.modules.impl.render.XRay;
+import shit.zen.epsilon.modules.impl.render.EpsilonXray;
 
 /**
  * "True XRay" terrain patch.
@@ -21,7 +22,11 @@ import shit.zen.modules.impl.render.XRay;
  *
  * <p>Toggling the module calls {@code mc.levelRenderer.allChanged()} (see {@link XRay#onEnable()}/
  * {@link XRay#onDisable()}), which rebuilds every chunk mesh so this decision is re-evaluated and
- * the effect applies/clears immediately.
+ * the effect applies/clears immediately.</p>
+ *
+ * <p>When OpenZen's XRay is off but Epsilon's Xray has {@code WallHack} enabled, this same hook
+ * applies Epsilon's {@code isCheckableOre} decision: targets render through walls, all other
+ * blocks are culled — exactly what Epsilon's own {@code MixinBlock} does.</p>
  *
  * <p>The mojmap {@code method}/{@code desc} below are remapped to the runtime SRG name
  * ({@code m_152444_}) by {@code Bootstrap.remapMethod}, exactly like the other patches.
@@ -37,10 +42,15 @@ public class BlockPatch {
                                           Direction direction, BlockPos neighborPos,
                                           CallbackInfo callbackInfo) {
         XRay xray = XRay.INSTANCE;
-        if (xray == null || !xray.isEnabled()) {
-            return; // module off -> keep vanilla face culling, game renders normally
+        if (xray != null && xray.isEnabled()) {
+            callbackInfo.result = xray.isXrayVisible(state.getBlock()) ? Boolean.TRUE : Boolean.FALSE;
+            callbackInfo.cancel();
+            return;
         }
-        callbackInfo.result = xray.isXrayVisible(state.getBlock()) ? Boolean.TRUE : Boolean.FALSE;
-        callbackInfo.cancel();
+        EpsilonXray epsilonXray = EpsilonXray.INSTANCE;
+        if (epsilonXray != null && epsilonXray.isWallHackActive()) {
+            callbackInfo.result = epsilonXray.isCheckableOre(state.getBlock()) ? Boolean.TRUE : Boolean.FALSE;
+            callbackInfo.cancel();
+        }
     }
 }

@@ -66,6 +66,7 @@ public class EpsilonChestAura extends Module {
     public final BooleanSetting brewingStands = new BooleanSetting("Brewing Stands", false);
     public final BooleanSetting swing = new BooleanSetting("Swing", true);
     public final BooleanSetting pauseOnEat = new BooleanSetting("Pause On Eat", true);
+    public final BooleanSetting requireStealer = new BooleanSetting("Require Stealer", true);
     public final BooleanSetting ignoreOtherOpened = new BooleanSetting("Ignore Other Opened", false);
     public final NumberSetting range = new NumberSetting("Range", 4.5, 0.0, 7.0, 0.1);
     public final NumberSetting throughWallRange = new NumberSetting("Through Wall Range", 4.5, 0.0, 7.0, 0.1);
@@ -225,6 +226,9 @@ public class EpsilonChestAura extends Module {
         if (killAura != null && killAura.isEnabled() && killAura.target != null) return true;
 
         if (pauseOnEat.getValue() && isEating()) return true;
+
+        EpsilonStealer stealer = EpsilonStealer.INSTANCE;
+        if (this.requireStealer.getValue() && (stealer == null || !stealer.isEnabled())) return true;
 
         return disableInHypixelLobby.getValue() && isInLobby();
     }

@@ -6,13 +6,16 @@ import asm.patchify.annotation.Patch;
 import asm.patchify.annotation.Slice;
 import asm.patchify.annotation.WrapInvoke;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import shit.zen.ClientBase;
 import shit.zen.ZenClient;
 import shit.zen.asm.Invocation;
+import shit.zen.epsilon.modules.impl.render.EpsilonYsmModel;
 import shit.zen.event.impl.RenderEntityEvent;
 import shit.zen.event.impl.RotationAnimationEvent;
 
@@ -42,6 +45,9 @@ public class LivingEntityRendererPatch {
     public static void onRenderPost(
             LivingEntityRenderer<?, ?> renderer, LivingEntity entity, float yaw, float partialTick,
             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, CallbackInfo callbackInfo) {
+        if (EpsilonYsmModel.INSTANCE != null) {
+            EpsilonYsmModel.INSTANCE.endThirdPerson();
+        }
         if (!ZenClient.isReady()) return;
         RenderEntityEvent.Pre post = new RenderEntityEvent.Pre(renderer, entity, poseStack, bufferSource, partialTick, packedLight);
         ZenClient.getInstance().getEventBus().call(post);
@@ -97,5 +103,55 @@ public class LivingEntityRendererPatch {
             ZenClient.getInstance().getEventBus().call(event);
         }
         return Mth.lerp(delta, event.getLastPitch(), event.getPitch());
+    }
+
+    private static final String RENDER_DESC =
+            "(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V";
+    private static final String MODEL_RENDER_DESC =
+            "(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;IIFFFF)V";
+    private static final String LAYER_RENDER_DESC =
+            "(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I"
+                    + "Lnet/minecraft/world/entity/Entity;FFFFFF)V";
+
+    /**
+     * 26.2 的 {@code SubmitNodeCollector.submitModel} 替换为 1.20.1 的
+     * {@code EntityModel.renderToBuffer} 调用点。这里已经完成 setupAnim 并处于
+     * 实体本地 PoseStack，YSM 几何直接提交到当前 bufferSource，无需 26.2 的
+     * 矩阵逆变换握手。失败时调用原版模型，保证不出现空身体。
+     */
+    @WrapInvoke(
+            method = "render",
+            desc = RENDER_DESC,
+            target = "net/minecraft/client/model/EntityModel/renderToBuffer",
+            targetDesc = MODEL_RENDER_DESC
+    )
+    public static void onRenderYsmBody(
+            LivingEntityRenderer<?, ?> renderer, LivingEntity entity, float yaw, float partialTick,
+            PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+            Invocation<Object, Void> original) throws Exception {
+        if (ZenClient.isReady() && EpsilonYsmModel.INSTANCE != null
+                && EpsilonYsmModel.INSTANCE.replaceBody(renderer, entity, poseStack,
+                bufferSource, packedLight, partialTick)) {
+            return;
+        }
+        original.call();
+    }
+
+    /** YSM 接管身体时跳过原版渲染层（源用 {@code shouldRenderLayers} 返回 false）。 */
+    @WrapInvoke(
+            method = "render",
+            desc = RENDER_DESC,
+            target = "net/minecraft/client/renderer/entity/layers/RenderLayer/render",
+            targetDesc = LAYER_RENDER_DESC
+    )
+    public static void onRenderYsmLayer(
+            LivingEntityRenderer<?, ?> renderer, LivingEntity entity, float yaw, float partialTick,
+            PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+            Invocation<Object, Void> original) throws Exception {
+        if (ZenClient.isReady() && EpsilonYsmModel.INSTANCE != null
+                && EpsilonYsmModel.INSTANCE.isHandling()) {
+            return;
+        }
+        original.call();
     }
 }

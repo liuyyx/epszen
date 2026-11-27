@@ -13,6 +13,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -38,7 +39,7 @@ import shit.zen.utils.render.RenderUtil;
  * drawn directly in {@link RenderEvent} with camera-relative coordinates, as in the other ported
  * render modules. All six modes, their visibility rules, colours, line width and blur strength are
  * kept. The scheduler's world-space Gaussian blur does not exist in 1.20.1, so Blur is expressed as
- * a translucent expanded halo (see the port report).</p>
+ * four nested translucent shells (see the port report).</p>
  */
 public class EpsilonBlockHighlight extends Module {
 
@@ -99,7 +100,6 @@ public class EpsilonBlockHighlight extends Module {
         int prevBlendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
         boolean prevDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
         boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
-        float prevLineWidth = RenderSystem.getShaderLineWidth();
         float[] prevShaderColor = RenderSystem.getShaderColor().clone();
         ShaderInstance prevShader = RenderSystem.getShader();
 
@@ -133,7 +133,6 @@ public class EpsilonBlockHighlight extends Module {
             RenderSystem.setShaderColor(
                     prevShaderColor[0], prevShaderColor[1], prevShaderColor[2], prevShaderColor[3]);
             RenderSystem.setShader(() -> prevShader);
-            RenderSystem.lineWidth(prevLineWidth);
             if (prevCull) {
                 RenderSystem.enableCull();
             } else {
@@ -159,9 +158,18 @@ public class EpsilonBlockHighlight extends Module {
             return;
         }
         Color side = this.sideColor.getValue();
-        double expand = Math.max(0.0, this.blurStrength.getValue().doubleValue() * 0.015);
-        Color halo = new Color(side.getRed(), side.getGreen(), side.getBlue(), Math.max(1, side.getAlpha() / 3));
-        drawFilled(poseStack, box.expandTowards(expand, expand, expand), halo);
+        double radius = Math.max(0.0, this.blurStrength.getValue().doubleValue() * 0.015);
+        if (radius <= 0.0) {
+            return;
+        }
+        for (int layer = 0; layer < EpsilonHalo.LAYERS; layer++) {
+            double expand = radius * EpsilonHalo.radiusFactor(layer);
+            if (expand <= 0.0) {
+                continue;
+            }
+            drawFilled(poseStack, box.expandTowards(expand, expand, expand),
+                    EpsilonHalo.color(side, layer));
+        }
     }
 
     private static void drawFilled(PoseStack poseStack, AABB box, Color color) {
@@ -185,7 +193,8 @@ public class EpsilonBlockHighlight extends Module {
 /**
  * 1.20.1 clamps {@code glLineWidth} to one pixel on core profiles. Epsilon's line pipeline
  * expands each segment in screen space by its pixel width, so the same is done here with
- * camera-facing quads. All coordinates are already camera-relative world coordinates.
+ * camera-facing quads. Segments arrive in the supplied pose's local coordinates and are expanded
+ * in view space, which also works for poses carrying extra model transforms.
  */
 final class EpsilonRenderLines {
     private static final int[][] BOX_EDGES = {
@@ -194,6 +203,7 @@ final class EpsilonRenderLines {
             {0, 4}, {1, 5}, {2, 6}, {3, 7}
     };
     private static final int[][] FACE_EDGES = {{0, 1}, {1, 2}, {2, 3}, {3, 0}};
+    private static final Matrix4f IDENTITY = new Matrix4f();
 
     private EpsilonRenderLines() {
     }
@@ -263,85 +273,125 @@ final class EpsilonRenderLines {
     }
 
     private static void drawSegments(PoseStack poseStack, float[] segments, Color color, float width) {
-        if (segments.length < 6 || color.getAlpha() == 0
-                || ClientBase.mc == null || ClientBase.mc.gameRenderer == null) {
+        drawSegments(poseStack, segments, color, null, width);
+    }
+
+    /** Arbitrary segments in pose-local coordinates, expanded to the requested screen-space width. */
+    static void segments(PoseStack poseStack, float[] points, Color color, float width) {
+        if (points == null || points.length < 6 || color == null || color.getAlpha() == 0
+                || !Float.isFinite(width) || width <= 0.0f) {
             return;
         }
-        Camera camera = ClientBase.mc.gameRenderer.getMainCamera();
+        drawSegments(poseStack, points, color, null, width);
+    }
+
+    /** As above, with one colour per segment endpoint (two colours per six-point segment). */
+    static void gradientSegments(PoseStack poseStack, float[] points, Color[] endpointColors, float width) {
+        if (points == null || points.length < 6 || endpointColors == null
+                || endpointColors.length * 3 < points.length
+                || !Float.isFinite(width) || width <= 0.0f) {
+            return;
+        }
+        drawSegments(poseStack, points, null, endpointColors, width);
+    }
+
+    private static void drawSegments(PoseStack poseStack, float[] segments, Color color,
+                                     Color[] endpointColors, float width) {
+        if (poseStack == null || ClientBase.mc == null || ClientBase.mc.gameRenderer == null) {
+            return;
+        }
         Matrix4f projection = RenderSystem.getProjectionMatrix();
-        if (camera == null || projection == null) {
+        if (projection == null) {
             return;
         }
-        Vector3f look = camera.getLookVector();
-        Vector3f up = camera.getUpVector();
-        if (look == null || up == null) {
-            return;
-        }
-        Vector3f right = new Vector3f(look).cross(up);
-        if (right.lengthSquared() < 1.0E-8f) {
-            return;
-        }
-        right.normalize();
         float m11 = projection.m11();
         if (!Float.isFinite(m11) || m11 <= 0.0f) {
             m11 = 1.0f;
         }
         float scale = Math.max(0.0f, width) / (m11 * Math.max(1, ClientBase.mc.getWindow().getScreenHeight()));
         float[] quads = new float[(segments.length / 6) * 12];
-        Vector3f viewPosition = new Vector3f();
+        Color[] quadColors = endpointColors == null ? null : new Color[(segments.length / 6) * 4];
         Matrix4f view = poseStack.last().pose();
+        Vector3f from = new Vector3f();
+        Vector3f to = new Vector3f();
         int written = 0;
+        int colorIndex = 0;
         for (int i = 0; i + 5 < segments.length; i += 6) {
-            float ax = segments[i];
-            float ay = segments[i + 1];
-            float az = segments[i + 2];
-            float bx = segments[i + 3];
-            float by = segments[i + 4];
-            float bz = segments[i + 5];
-            float dx = bx - ax;
-            float dy = by - ay;
-            float dz = bz - az;
-            float screenX = dx * right.x + dy * right.y + dz * right.z;
-            float screenY = dx * up.x + dy * up.y + dz * up.z;
-            float lengthSquared = screenX * screenX + screenY * screenY;
+            Color start = null;
+            Color end = null;
+            if (endpointColors != null) {
+                int colorOffset = (i / 6) * 2;
+                start = endpointColors[colorOffset];
+                end = endpointColors[colorOffset + 1];
+                if (start == null || end == null) {
+                    continue;
+                }
+            }
+            view.transformPosition(segments[i], segments[i + 1], segments[i + 2], from);
+            view.transformPosition(segments[i + 3], segments[i + 4], segments[i + 5], to);
+            float dx = to.x - from.x;
+            float dy = to.y - from.y;
+            float lengthSquared = dx * dx + dy * dy;
             if (lengthSquared < 1.0E-10f) {
                 continue;
             }
             float inverse = 1.0f / (float) Math.sqrt(lengthSquared);
-            float px = -screenY * inverse;
-            float py = screenX * inverse;
-            float offsetX = right.x * px + up.x * py;
-            float offsetY = right.y * px + up.y * py;
-            float offsetZ = right.z * px + up.z * py;
-            view.transformPosition(ax, ay, az, viewPosition);
-            float depthA = Math.max(0.05f, -viewPosition.z);
-            view.transformPosition(bx, by, bz, viewPosition);
-            float depthB = Math.max(0.05f, -viewPosition.z);
-            float halfA = scale * depthA;
-            float halfB = scale * depthB;
-            quads[written++] = ax + offsetX * halfA;
-            quads[written++] = ay + offsetY * halfA;
-            quads[written++] = az + offsetZ * halfA;
-            quads[written++] = bx + offsetX * halfB;
-            quads[written++] = by + offsetY * halfB;
-            quads[written++] = bz + offsetZ * halfB;
-            quads[written++] = bx - offsetX * halfB;
-            quads[written++] = by - offsetY * halfB;
-            quads[written++] = bz - offsetZ * halfB;
-            quads[written++] = ax - offsetX * halfA;
-            quads[written++] = ay - offsetY * halfA;
-            quads[written++] = az - offsetZ * halfA;
+            float px = -dy * inverse;
+            float py = dx * inverse;
+            float halfA = scale * Math.max(0.05f, -from.z);
+            float halfB = scale * Math.max(0.05f, -to.z);
+            quads[written++] = from.x + px * halfA;
+            quads[written++] = from.y + py * halfA;
+            quads[written++] = from.z;
+            quads[written++] = to.x + px * halfB;
+            quads[written++] = to.y + py * halfB;
+            quads[written++] = to.z;
+            quads[written++] = to.x - px * halfB;
+            quads[written++] = to.y - py * halfB;
+            quads[written++] = to.z;
+            quads[written++] = from.x - px * halfA;
+            quads[written++] = from.y - py * halfA;
+            quads[written++] = from.z;
+            if (quadColors != null) {
+                quadColors[colorIndex++] = start;
+                quadColors[colorIndex++] = end;
+                quadColors[colorIndex++] = end;
+                quadColors[colorIndex++] = start;
+            }
         }
         if (written > 0) {
-            drawQuads(poseStack, quads, written, color);
+            drawQuads(IDENTITY, quads, written, color, quadColors);
         }
     }
 
     private static void drawQuads(PoseStack poseStack, float[] vertices, int count, Color color) {
-        if (count < 12 || color.getAlpha() == 0) {
+        drawQuads(poseStack.last().pose(), vertices, count, color, null);
+    }
+
+    private static void drawQuads(Matrix4f matrix, float[] vertices, int count, Color color,
+                                  Color[] colors) {
+        if (count < 12 || (color == null && colors == null)) {
             return;
         }
-        Matrix4f matrix = poseStack.last().pose();
+        if (colors == null) {
+            if (color.getAlpha() == 0) {
+                return;
+            }
+        } else {
+            boolean visible = false;
+            for (int quad = 0; quad < count / 12 && !visible; quad++) {
+                for (int vertex = 0; vertex < 4; vertex++) {
+                    Color vertexColor = colors[quad * 4 + vertex];
+                    if (vertexColor != null && vertexColor.getAlpha() > 0) {
+                        visible = true;
+                        break;
+                    }
+                }
+            }
+            if (!visible) {
+                return;
+            }
+        }
         BufferBuilder builder = Tesselator.getInstance().getBuilder();
         boolean prevBlend = GL11.glIsEnabled(GL11.GL_BLEND);
         int prevBlendSrcRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
@@ -356,15 +406,19 @@ final class EpsilonRenderLines {
             RenderSystem.defaultBlendFunc();
             RenderSystem.setShader(GameRenderer::getPositionColorShader);
             builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-            float r = color.getRed() / 255.0f;
-            float g = color.getGreen() / 255.0f;
-            float b = color.getBlue() / 255.0f;
-            float a = color.getAlpha() / 255.0f;
-            for (int i = 0; i + 11 < count; i += 12) {
-                emit(builder, matrix, vertices, i, r, g, b, a);
-                emit(builder, matrix, vertices, i + 3, r, g, b, a);
-                emit(builder, matrix, vertices, i + 6, r, g, b, a);
-                emit(builder, matrix, vertices, i + 9, r, g, b, a);
+            for (int quad = 0; quad < count / 12; quad++) {
+                int offset = quad * 12;
+                if (colors == null) {
+                    emit(builder, matrix, vertices, offset, color);
+                    emit(builder, matrix, vertices, offset + 3, color);
+                    emit(builder, matrix, vertices, offset + 6, color);
+                    emit(builder, matrix, vertices, offset + 9, color);
+                } else {
+                    emit(builder, matrix, vertices, offset, colors[quad * 4]);
+                    emit(builder, matrix, vertices, offset + 3, colors[quad * 4 + 1]);
+                    emit(builder, matrix, vertices, offset + 6, colors[quad * 4 + 2]);
+                    emit(builder, matrix, vertices, offset + 9, colors[quad * 4 + 3]);
+                }
             }
             BufferUploader.drawWithShader(builder.end());
         } finally {
@@ -385,9 +439,9 @@ final class EpsilonRenderLines {
     }
 
     private static void emit(BufferBuilder builder, Matrix4f matrix, float[] vertices, int offset,
-                             float r, float g, float b, float a) {
+                             Color color) {
         builder.vertex(matrix, vertices[offset], vertices[offset + 1], vertices[offset + 2])
-                .color(r, g, b, a).endVertex();
+                .color(color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha()).endVertex();
     }
 
     private static float[] corners(AABB box) {
@@ -425,5 +479,25 @@ final class EpsilonRenderLines {
                 yield new float[]{minX, minY, z, maxX, minY, z, maxX, maxY, z, minX, maxY, z};
             }
         };
+    }
+}
+
+/** Approximates the 26.2 world-space Gaussian blur with nested translucent shells. */
+final class EpsilonHalo {
+    static final int LAYERS = 4;
+    private static final double[] RADIUS_FACTORS = {1.0, 0.72, 0.44, 0.18};
+    private static final double[] ALPHA_FACTORS = {0.15, 0.22, 0.28, 0.35};
+
+    private EpsilonHalo() {
+    }
+
+    static double radiusFactor(int layer) {
+        return RADIUS_FACTORS[Mth.clamp(layer, 0, LAYERS - 1)];
+    }
+
+    static Color color(Color side, int layer) {
+        int alpha = (int) Math.round(side.getAlpha() / 3.0
+                * ALPHA_FACTORS[Mth.clamp(layer, 0, LAYERS - 1)]);
+        return new Color(side.getRed(), side.getGreen(), side.getBlue(), Mth.clamp(alpha, 1, 255));
     }
 }

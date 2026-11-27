@@ -76,6 +76,7 @@ public class EpsilonHoleSnap extends Module {
     private int boostLeft;
     private int lastMovementTick = -1;
     private boolean stepApplied;
+    private boolean stepModuleManaged;
 
     public EpsilonHoleSnap() {
         super("Hole Snap", Category.MOVEMENT);
@@ -420,14 +421,32 @@ public class EpsilonHoleSnap extends Module {
         return boostLeft > 0 ? boostedSpeed.getValue().doubleValue() : speed.getValue().doubleValue();
     }
 
-    /** 1.20.1 has no Attributes.STEP_HEIGHT and no Step module; the player field is the equivalent. */
+    /** Epsilon toggles the Step module while snapping; when that module is
+     *  available it owns step height, so keep the player-field path as a
+     *  fallback only and never drive both at once. */
     private void applyStep() {
+        EpsilonStep stepModule = EpsilonStep.INSTANCE;
+        if (stepModule != null) {
+            if (!stepModule.isEnabled()) {
+                stepModule.setEnabled(true);
+            }
+            stepModuleManaged = true;
+            return;
+        }
         if (stepApplied || mc.player == null) return;
         mc.player.setMaxUpStep(1.0f);
         stepApplied = true;
     }
 
     private void restoreStep() {
+        if (stepModuleManaged) {
+            EpsilonStep stepModule = EpsilonStep.INSTANCE;
+            if (toggleStep.getValue() && stepModule != null && stepModule.isEnabled()) {
+                stepModule.setEnabled(false);
+            }
+            stepModuleManaged = false;
+            return;
+        }
         if (!stepApplied || mc.player == null) return;
         mc.player.setMaxUpStep(0.6f);
         stepApplied = false;

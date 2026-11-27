@@ -6,6 +6,7 @@ import asm.patchify.annotation.Patch;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import shit.zen.modules.impl.render.XRay;
+import shit.zen.epsilon.modules.impl.render.EpsilonXray;
 
 /**
  * Compatibility patch for Embeddium/Sodium's {@code BlockOcclusionCache}.
@@ -67,12 +68,17 @@ public class BlockOcclusionCachePatch {
     public static void onShouldDrawSide(Object self, Object selfState, Object view,
                                          Object pos, Object direction, CallbackInfo ci) {
         XRay xray = XRay.INSTANCE;
-        if (xray == null || !xray.isEnabled()) {
-            return; // XRay off -> keep original Embeddium occlusion logic
+        if (xray != null && xray.isEnabled()) {
+            boolean visible = xray.isXrayVisible(((BlockState) selfState).getBlock());
+            ci.result = visible ? Boolean.TRUE : Boolean.FALSE;
+            ci.cancel();
+            return;
         }
-        // Cast to Mojmap BlockState — always correct at runtime on Forge
-        boolean visible = xray.isXrayVisible(((BlockState) selfState).getBlock());
-        ci.result = visible ? Boolean.TRUE : Boolean.FALSE;
-        ci.cancel();
+        EpsilonXray epsilonXray = EpsilonXray.INSTANCE;
+        if (epsilonXray != null && epsilonXray.isWallHackActive()) {
+            boolean visible = epsilonXray.isCheckableOre(((BlockState) selfState).getBlock());
+            ci.result = visible ? Boolean.TRUE : Boolean.FALSE;
+            ci.cancel();
+        }
     }
 }

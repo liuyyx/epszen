@@ -33,10 +33,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import shit.zen.ClientBase;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.epsilon.modules.impl.combat.EpsilonAntiBot;
 import shit.zen.epsilon.modules.impl.movement.EpsilonVelocity;
 import shit.zen.epsilon.util.ColorSetting;
-import shit.zen.epsilon.util.EpsilonFriendManager;
 import shit.zen.event.EventPriority;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.DisconnectEvent;
@@ -351,7 +351,8 @@ public class EpsilonBacktrack extends Module {
                 && EpsilonAntiBot.INSTANCE.isBot(candidate))) {
             return false;
         }
-        if (candidate instanceof Player player && EpsilonFriendManager.isFriend(player)) {
+        if (candidate instanceof Player player && EpsilonClientSetting.INSTANCE != null
+                && EpsilonClientSetting.INSTANCE.isFriendly(player)) {
             return false;
         }
         return true;

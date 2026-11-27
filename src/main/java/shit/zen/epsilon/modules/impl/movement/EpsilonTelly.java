@@ -20,7 +20,6 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
@@ -54,6 +53,7 @@ import org.lwjgl.glfw.GLFW;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
 import shit.zen.ZenClient;
+import shit.zen.epsilon.manager.EpsilonNotificationManager;
 import shit.zen.event.EventPriority;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.KeyEvent;
@@ -1324,10 +1324,15 @@ public class EpsilonTelly extends Module {
     private void printStatus(String message) {
         if (!print.getValue() || mc.player == null) return;
         String text = message == null ? "" : message;
-        if (text.startsWith("&a") || text.startsWith("&c") || text.startsWith("&e")) {
-            text = text.substring(2);
+        if (text.startsWith("&a")) {
+            EpsilonNotificationManager.INSTANCE.success("Telly", text.substring(2));
+        } else if (text.startsWith("&c")) {
+            EpsilonNotificationManager.INSTANCE.error("Telly", text.substring(2));
+        } else if (text.startsWith("&e")) {
+            EpsilonNotificationManager.INSTANCE.warning("Telly", text.substring(2));
+        } else {
+            EpsilonNotificationManager.INSTANCE.info("Telly", text);
         }
-        mc.player.displayClientMessage(Component.literal(text), false);
     }
 
     // =====================================================================

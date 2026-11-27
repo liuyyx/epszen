@@ -33,7 +33,7 @@ import org.lwjgl.opengl.GL11;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.RenderEntityEvent;
 import shit.zen.event.impl.RenderEvent;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.modules.Category;
 import shit.zen.modules.Module;
 import shit.zen.settings.impl.BooleanSetting;
@@ -93,8 +93,8 @@ public class EpsilonChams extends Module {
     }
 
     /**
-     * Same target filter as the source module, with friendly players coming
-     * from Epsilon's own friend registry instead of the removed Teams module.
+     * Same target filter as the source module, with allies resolved through
+     * EpsilonClientSetting.isFriendly (friend list or the Teams setting).
      */
     public boolean isValidEntity(Entity entity) {
         if (entity == null) {
@@ -128,7 +128,7 @@ public class EpsilonChams extends Module {
     }
 
     private boolean isFriendly(Player player) {
-        return EpsilonFriendManager.isFriend(player);
+        return EpsilonClientSetting.INSTANCE != null && EpsilonClientSetting.INSTANCE.isFriendly(player);
     }
 
     /**

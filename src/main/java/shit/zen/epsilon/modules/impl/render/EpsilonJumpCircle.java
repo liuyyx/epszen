@@ -10,6 +10,8 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
 import java.awt.Color;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -17,9 +19,12 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL14;
@@ -32,15 +37,22 @@ import shit.zen.settings.impl.BooleanSetting;
 import shit.zen.settings.impl.ModeSetting;
 import shit.zen.settings.impl.NumberSetting;
 import shit.zen.utils.animation.Timer;
+import shit.zen.utils.misc.Assets;
 
 /**
- * Epsilon Jump Circle port. The original custom render pipeline and particle textures do not
- * exist in 1.20.1, so the circle/bubble textures are generated in memory and drawn as a single
- * textured-coloured quad batch inside {@link RenderEvent}.
+ * Epsilon Jump Circle port. The circle/bubble shapes are read from the shipped Epsilon PNG
+ * textures and drawn as camera-facing, color-tinted additive billboards inside {@link RenderEvent}.
  */
 public class EpsilonJumpCircle extends Module {
 
     public static EpsilonJumpCircle INSTANCE;
+
+    private static final Logger LOGGER = LogManager.getLogger(EpsilonJumpCircle.class);
+
+    private static final ResourceLocation CIRCLE_TEXTURE =
+            new ResourceLocation("epsilon", "textures/particles/circle.png");
+    private static final ResourceLocation BUBBLE_TEXTURE =
+            new ResourceLocation("epsilon", "textures/particles/hitbubble.png");
 
     private final ModeSetting mode = new ModeSetting("Mode", "Default", "Portal").withDefault("Default");
     private final BooleanSetting easeOut = new BooleanSetting("Ease Out", true);
@@ -117,11 +129,16 @@ public class EpsilonJumpCircle extends Module {
         int prevBlendDstRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
         int prevBlendSrcAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
         int prevBlendDstAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        boolean prevDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        int prevDepthFunc = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        boolean prevCull = GL11.glIsEnabled(GL11.GL_CULL_FACE);
         float[] prevShaderColor = RenderSystem.getShaderColor().clone();
         ShaderInstance prevShader = RenderSystem.getShader();
 
+        // Source LIGHTNING blend: additive SRC_ALPHA/ONE with ALWAYS_PASS depth.
         RenderSystem.enableBlend();
         RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
+        RenderSystem.depthFunc(GL11.GL_ALWAYS);
         RenderSystem.disableDepthTest();
         RenderSystem.disableCull();
         RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
@@ -150,8 +167,17 @@ public class EpsilonJumpCircle extends Module {
             RenderSystem.setShaderColor(
                     prevShaderColor[0], prevShaderColor[1], prevShaderColor[2], prevShaderColor[3]);
             RenderSystem.setShader(() -> prevShader);
-            RenderSystem.enableDepthTest();
-            RenderSystem.enableCull();
+            RenderSystem.depthFunc(prevDepthFunc);
+            if (prevDepthTest) {
+                RenderSystem.enableDepthTest();
+            } else {
+                RenderSystem.disableDepthTest();
+            }
+            if (prevCull) {
+                RenderSystem.enableCull();
+            } else {
+                RenderSystem.disableCull();
+            }
         }
     }
 
@@ -163,9 +189,9 @@ public class EpsilonJumpCircle extends Module {
         float elapsed = circle.timer().getElapsed();
         float colorAnim = Mth.clamp(elapsed / 6000.0f, 0.0f, 1.0f);
         float growth = 1.0f - ((elapsed * (this.easeOut.getValue() ? 2.0f : 1.0f)) / 5000.0f);
-        float sizeAnim = this.circleScale.getValue().floatValue() - (float) Math.pow(growth, 4);
-        float opacity = 1.0f - colorAnim;
-        float scale = sizeAnim * 2.0f;
+        float sizeAnim = Math.max(0.0f, this.circleScale.getValue().floatValue() - (float) Math.pow(growth, 4));
+        float opacity = Mth.clamp(1.0f - colorAnim, 0.0f, 1.0f);
+        float scale = Math.max(0.0f, sizeAnim * 2.0f);
         Vec3 pos = circle.pos();
 
         poseStack.pushPose();
@@ -193,43 +219,48 @@ public class EpsilonJumpCircle extends Module {
 
     private void ensureTextures() {
         if (this.circleTexture == null) {
-            this.circleTexture = createTexture(false);
+            this.circleTexture = loadTexture(CIRCLE_TEXTURE);
         }
         if (this.bubbleTexture == null) {
-            this.bubbleTexture = createTexture(true);
+            this.bubbleTexture = loadTexture(BUBBLE_TEXTURE);
         }
     }
 
-    private static DynamicTexture createTexture(boolean portal) {
-        int size = 64;
-        NativeImage image = new NativeImage(NativeImage.Format.RGBA, size, size, false);
-        for (int y = 0; y < size; y++) {
-            for (int x = 0; x < size; x++) {
-                float dx = ((x + 0.5f) / size) * 2.0f - 1.0f;
-                float dy = ((y + 0.5f) / size) * 2.0f - 1.0f;
-                float distance = (float) Math.sqrt(dx * dx + dy * dy);
-                float alpha;
-                if (portal) {
-                    float core = Mth.clamp(1.0f - distance, 0.0f, 1.0f);
-                    float angle = (float) Math.atan2(dy, dx);
-                    float swirl = (float) (0.5 + 0.5 * Math.cos(angle * 3.0 + distance * 8.0));
-                    float rim = Mth.clamp(1.0f - Math.abs(distance - 0.76f) / 0.22f, 0.0f, 1.0f)
-                            * (0.6f + 0.4f * swirl);
-                    alpha = Mth.clamp(core * core * 0.45f + rim * rim, 0.0f, 1.0f);
-                } else {
-                    float inner = Mth.clamp((distance - 0.58f) / 0.14f, 0.0f, 1.0f);
-                    float outer = Mth.clamp((1.0f - distance) / 0.12f, 0.0f, 1.0f);
-                    float halo = (float) Math.exp(-Math.pow((distance - 0.74f) * 5.0f, 2.0)) * 0.35f;
-                    alpha = Mth.clamp(inner * outer + halo, 0.0f, 1.0f);
-                }
-                image.setPixelRGBA(x, y, Math.round(alpha * 255.0f) << 24 | 0xFFFFFF);
-            }
+    private static DynamicTexture loadTexture(ResourceLocation location) {
+        try (InputStream stream = openTexture(location)) {
+            NativeImage image = NativeImage.read(stream);
+            DynamicTexture texture = new DynamicTexture(image);
+            texture.upload();
+            RenderSystem.bindTexture(texture.getId());
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            return texture;
+        } catch (IOException exception) {
+            LOGGER.error("Failed to load jump circle texture {}", location, exception);
+            return missingTexture();
         }
+    }
+
+    private static InputStream openTexture(ResourceLocation location) throws IOException {
+        InputStream stream = Assets.open("/" + location.getNamespace() + "/" + location.getPath());
+        if (stream != null) {
+            return stream;
+        }
+        if (mc != null) {
+            return mc.getResourceManager().getResource(location)
+                    .orElseThrow(() -> new IOException("Jump circle texture not found: " + location)).open();
+        }
+        throw new IOException("Jump circle texture not found: " + location);
+    }
+
+    private static DynamicTexture missingTexture() {
+        NativeImage image = new NativeImage(NativeImage.Format.RGBA, 2, 2, false);
+        image.setPixelRGBA(0, 0, 0xFFFF00FF);
+        image.setPixelRGBA(1, 0, 0xFF000000);
+        image.setPixelRGBA(0, 1, 0xFF000000);
+        image.setPixelRGBA(1, 1, 0xFFFF00FF);
         DynamicTexture texture = new DynamicTexture(image);
         texture.upload();
-        RenderSystem.bindTexture(texture.getId());
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
         return texture;
     }
 

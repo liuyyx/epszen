@@ -214,6 +214,14 @@ public class EpsilonSafeAnchor extends Module {
             holdingSequenceStarted = false;
         }
 
+        // Epsilon aborts a Safe Anchor sequence while Double Anchor is mid-sequence.
+        // Both modules fight over the hotbar slot and the managed rotation.
+        EpsilonDoubleAnchor doubleAnchor = EpsilonDoubleAnchor.INSTANCE;
+        if (doubleAnchor != null && doubleAnchor.isActive()) {
+            if (stage != Stage.IDLE) resetState();
+            return;
+        }
+
         if (newPress || (keyDown && stage == Stage.IDLE && holdingSequenceStarted)) {
             resetState();
             holdingSequenceStarted = true;

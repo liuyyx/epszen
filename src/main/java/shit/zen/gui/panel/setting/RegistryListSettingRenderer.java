@@ -165,13 +165,7 @@ public final class RegistryListSettingRenderer extends ClientBase implements Set
             RegistryListSetting<?> target = active;
             active = null;
             if (target != null) {
-                List<String> next = new ArrayList<>(target.getIds());
-                for (String id : POPUP.getSelectedValues()) {
-                    if (!next.contains(id)) {
-                        next.add(id);
-                    }
-                }
-                target.setIds(next);
+                target.setIds(new ArrayList<>(POPUP.getSelectedValues()));
             }
         });
         POPUP.open();

@@ -1,6 +1,5 @@
 package shit.zen.gui.panel.setting;
 
-import java.awt.Color;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -8,6 +7,7 @@ import java.util.Map;
 
 import net.minecraft.client.gui.GuiGraphics;
 import shit.zen.ClientBase;
+import shit.zen.epsilon.gui.EpsilonGuiTheme;
 import shit.zen.gui.PanelClickGui;
 import shit.zen.render.FontPresets;
 import shit.zen.render.FontRenderer;
@@ -24,16 +24,17 @@ import shit.zen.utils.render.RenderUtil;
  * An empty option list keeps the field but produces no popup geometry.
  */
 public class MultiSelectSettingRenderer extends ClientBase implements SettingRenderer {
-    private static final int TEXT_PRIMARY = new Color(230, 224, 233, 255).getRGB();
-    private static final int TEXT_SECONDARY = new Color(202, 196, 208, 255).getRGB();
-    private static final int TEXT_MUTED = new Color(147, 143, 153, 255).getRGB();
-    private static final int TEXT_GLOW = new Color(230, 224, 233, 60).getRGB();
-    private static final int SURFACE_LOW = new Color(29, 27, 32, 240).getRGB();
-    private static final int SURFACE = new Color(33, 31, 38, 244).getRGB();
-    private static final int SURFACE_HIGH = new Color(43, 41, 48, 248).getRGB();
-    private static final int OUTLINE_SOFT = new Color(147, 143, 153, 96).getRGB();
-    private static final int PRIMARY = new Color(208, 188, 255, 255).getRGB();
-    private static final int PRIMARY_CONTAINER = new Color(79, 55, 139, 236).getRGB();
+    // 结构色统一从 EpsilonGuiTheme 实时读取，保留源调色板数值。
+    private static int textPrimary() { return EpsilonGuiTheme.TEXT_PRIMARY_ARGB; }
+    private static int textSecondary() { return EpsilonGuiTheme.TEXT_SECONDARY_ARGB; }
+    private static int textMuted() { return EpsilonGuiTheme.TEXT_MUTED_ARGB; }
+    private static int textGlow() { return EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, 60).getRGB(); }
+    private static int surfaceLow() { return EpsilonGuiTheme.SURFACE_CONTAINER_LOW_ARGB; }
+    private static int surface() { return EpsilonGuiTheme.SURFACE_CONTAINER_ARGB; }
+    private static int surfaceHigh() { return EpsilonGuiTheme.SURFACE_CONTAINER_HIGH_ARGB; }
+    private static int outlineSoft() { return EpsilonGuiTheme.OUTLINE_SOFT_ARGB; }
+    private static int primary() { return EpsilonGuiTheme.PRIMARY_ARGB; }
+    private static int primaryContainer() { return EpsilonGuiTheme.PRIMARY_CONTAINER_ARGB; }
 
     private static final float ROW_HEIGHT = 24.0f;
     private static final float CHIP_HEIGHT = 16.0f;
@@ -69,20 +70,20 @@ public class MultiSelectSettingRenderer extends ClientBase implements SettingRen
 
         int fieldRadius = Math.max(1, dim(FIELD_RADIUS, scale));
         rounded(guiGraphics, layout.fieldX, layout.fieldY, layout.fieldWidth, layout.fieldHeight,
-                fieldRadius, withAlpha(lerpArgb(OUTLINE_SOFT, PRIMARY,
+                fieldRadius, withAlpha(lerpArgb(outlineSoft(), primary(),
                         fieldHover * 0.6f + openProgress * 0.4f), alpha));
         int inset = Math.max(1, Math.round(scale));
         rounded(guiGraphics, layout.fieldX + inset, layout.fieldY + inset,
                 layout.fieldWidth - inset * 2L, layout.fieldHeight - inset * 2L,
                 Math.max(0, fieldRadius - inset),
-                withAlpha(lerpArgb(SURFACE_LOW, SURFACE_HIGH, fieldHover), alpha));
+                withAlpha(lerpArgb(surfaceLow(), surfaceHigh(), fieldHover), alpha));
 
         FontRenderer nameFont = FontPresets.epsilonDefault(Math.max(6.0f, 13.0f * scale));
         float nameY = layout.fieldY + (layout.fieldHeight - nameFont.getMetrics().capHeight()) * 0.5f;
         float nameSpace = Math.max(0.0f, layout.countX - layout.fieldX - dim(FIELD_PADDING_X, scale) * 2L);
         TextGlow.drawGlowText(fitText(multiSelectSetting.getName(), nameFont, nameSpace),
                 layout.fieldX + dim(FIELD_PADDING_X, scale), nameY, nameFont,
-                withAlpha(TEXT_PRIMARY, alpha), withAlpha(TEXT_GLOW, alpha), 4.0f * scale);
+                withAlpha(textPrimary(), alpha), withAlpha(textGlow(), alpha), 4.0f * scale);
 
         List<String> values = multiSelectSetting.getValue();
         int selectedCount = values == null ? 0 : countSelected(multiSelectSetting, options);
@@ -161,24 +162,24 @@ public class MultiSelectSettingRenderer extends ClientBase implements SettingRen
                                int totalCount, float alpha, float scale) {
         int radius = Math.max(1, layout.chipHeight / 2);
         rounded(guiGraphics, layout.countX, layout.countY, layout.countWidth, layout.chipHeight,
-                radius, withAlpha(SURFACE, alpha));
+                radius, withAlpha(surface(), alpha));
         rounded(guiGraphics, layout.countX, layout.countY, layout.countWidth, layout.chipHeight,
-                radius, withAlpha(OUTLINE_SOFT, alpha * 0.8f));
+                radius, withAlpha(outlineSoft(), alpha * 0.8f));
         FontRenderer font = FontPresets.epsilonDefault(Math.max(5.0f, 11.0f * scale));
         String text = selectedCount + "/" + totalCount;
         float textY = layout.countY + (layout.chipHeight - font.getMetrics().capHeight()) * 0.5f;
         GlHelper.drawText(fitText(text, font, layout.countWidth - dim(CHIP_PADDING_X, scale) * 2L),
                 layout.countX + dim(CHIP_PADDING_X, scale), textY, font,
-                withAlpha(selectedCount > 0 ? PRIMARY : TEXT_MUTED, alpha));
+                withAlpha(selectedCount > 0 ? primary() : textMuted(), alpha));
     }
 
     private void drawOptions(GuiGraphics guiGraphics, MultiSelectSetting setting, List<String> options,
                              Layout layout, int expandedHeight, int mouseX, int mouseY,
                              float alpha, float scale) {
         rounded(guiGraphics, layout.popupX, layout.popupY, layout.popupWidth, expandedHeight,
-                Math.max(1, dim(FIELD_RADIUS, scale)), withAlpha(SURFACE, alpha));
+                Math.max(1, dim(FIELD_RADIUS, scale)), withAlpha(surface(), alpha));
         rounded(guiGraphics, layout.popupX, layout.popupY, layout.popupWidth, expandedHeight,
-                Math.max(1, dim(FIELD_RADIUS, scale)), withAlpha(OUTLINE_SOFT, alpha * 0.7f));
+                Math.max(1, dim(FIELD_RADIUS, scale)), withAlpha(outlineSoft(), alpha * 0.7f));
 
         Map<String, Float> optionHovers = optionHoverAnimations.computeIfAbsent(setting, key -> new HashMap<>());
         FontRenderer font = FontPresets.epsilonDefault(Math.max(5.0f, 11.0f * scale));
@@ -200,26 +201,26 @@ public class MultiSelectSettingRenderer extends ClientBase implements SettingRen
             int chipRadius = Math.max(1, Math.round(Math.min(height * 0.5f, CHIP_RADIUS)));
             rounded(guiGraphics, layout.popupX, optionY, layout.popupWidth, height, chipRadius,
                     withAlpha(selected
-                            ? lerpArgb(PRIMARY_CONTAINER, PRIMARY, hover * 0.18f)
-                            : lerpArgb(SURFACE_LOW, SURFACE_HIGH, hover), alpha));
+                            ? lerpArgb(primaryContainer(), primary(), hover * 0.18f)
+                            : lerpArgb(surfaceLow(), surfaceHigh(), hover), alpha));
             if (!selected) {
                 rounded(guiGraphics, layout.popupX, optionY, layout.popupWidth, height,
-                        chipRadius, withAlpha(OUTLINE_SOFT, alpha));
+                        chipRadius, withAlpha(outlineSoft(), alpha));
             }
             if (selected) {
                 RenderUtil.drawFilledRect(guiGraphics.pose(), layout.popupX + inset(scale),
                         optionY + inset(scale), Math.max(1, Math.round(2.0f * scale)),
-                        Math.max(0, height - inset(scale) * 2), withAlpha(PRIMARY, alpha));
+                        Math.max(0, height - inset(scale) * 2), withAlpha(primary(), alpha));
             } else if (hover > 0.01f) {
                 rounded(guiGraphics, layout.popupX, optionY, layout.popupWidth, height, chipRadius,
-                        withAlpha(TEXT_PRIMARY, alpha * hover * (12.0f / 255.0f)));
+                        withAlpha(textPrimary(), alpha * hover * (12.0f / 255.0f)));
             }
             float textY = optionY + (height - font.getMetrics().capHeight()) * 0.5f;
             GlHelper.drawText(fitText(option, font,
                             layout.popupWidth - dim(14.0f, scale) - inset(scale) * 2L),
                     layout.popupX + dim(7.0f, scale) + inset(scale) * 2L,
                     textY, font,
-                    withAlpha(selected ? PRIMARY : lerpArgb(TEXT_SECONDARY, TEXT_PRIMARY, hover), alpha));
+                    withAlpha(selected ? primary() : lerpArgb(textSecondary(), textPrimary(), hover), alpha));
             optionY += layout.chipHeight + layout.optionGap;
         }
     }

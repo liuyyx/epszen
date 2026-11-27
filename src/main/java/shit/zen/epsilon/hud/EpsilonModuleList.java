@@ -13,6 +13,7 @@ import net.minecraft.util.Mth;
 import shit.zen.ClientBase;
 import shit.zen.ZenClient;
 import shit.zen.epsilon.util.ColorSetting;
+import shit.zen.epsilon.util.EpsilonI18n;
 import shit.zen.event.impl.GlRenderEvent;
 import shit.zen.event.impl.Render2DEvent;
 import shit.zen.hud.HudElement;
@@ -301,7 +302,7 @@ public class EpsilonModuleList extends HudElement {
                 continue;
             }
             Module module = animationEntry.getKey();
-            String name = module.getName();
+            String name = EpsilonI18n.moduleName(module);
             String info = showSuffix.getValue() ? infoOf(module) : "";
             float nameWidth = font.getWidth(name);
             float suffixWidth = info.isEmpty() ? 0.0f : font.getWidth(" " + info);

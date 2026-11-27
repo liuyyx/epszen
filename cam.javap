@@ -1,0 +1,813 @@
+Compiled from "Camera.java"
+public class net.minecraft.client.Camera {
+  private boolean initialized;
+
+  private net.minecraft.world.level.BlockGetter level;
+
+  private net.minecraft.world.entity.Entity entity;
+
+  private net.minecraft.world.phys.Vec3 position;
+
+  private final net.minecraft.core.BlockPos$MutableBlockPos blockPosition;
+
+  private final org.joml.Vector3f forwards;
+
+  private final org.joml.Vector3f up;
+
+  private final org.joml.Vector3f left;
+
+  private float xRot;
+
+  private float yRot;
+
+  private final org.joml.Quaternionf rotation;
+
+  private boolean detached;
+
+  private float eyeHeight;
+
+  private float eyeHeightOld;
+
+  public static final float FOG_DISTANCE_SCALE;
+
+  public net.minecraft.client.Camera();
+    Code:
+       0: aload_0
+       1: invokespecial #58                 // Method java/lang/Object."<init>":()V
+       4: aload_0
+       5: getstatic     #63                 // Field net/minecraft/world/phys/Vec3.ZERO:Lnet/minecraft/world/phys/Vec3;
+       8: putfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+      11: aload_0
+      12: new           #13                 // class net/minecraft/core/BlockPos$MutableBlockPos
+      15: dup
+      16: invokespecial #66                 // Method net/minecraft/core/BlockPos$MutableBlockPos."<init>":()V
+      19: putfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+      22: aload_0
+      23: new           #70                 // class org/joml/Vector3f
+      26: dup
+      27: fconst_0
+      28: fconst_0
+      29: fconst_1
+      30: invokespecial #73                 // Method org/joml/Vector3f."<init>":(FFF)V
+      33: putfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+      36: aload_0
+      37: new           #70                 // class org/joml/Vector3f
+      40: dup
+      41: fconst_0
+      42: fconst_1
+      43: fconst_0
+      44: invokespecial #73                 // Method org/joml/Vector3f."<init>":(FFF)V
+      47: putfield      #77                 // Field up:Lorg/joml/Vector3f;
+      50: aload_0
+      51: new           #70                 // class org/joml/Vector3f
+      54: dup
+      55: fconst_1
+      56: fconst_0
+      57: fconst_0
+      58: invokespecial #73                 // Method org/joml/Vector3f."<init>":(FFF)V
+      61: putfield      #79                 // Field left:Lorg/joml/Vector3f;
+      64: aload_0
+      65: new           #81                 // class org/joml/Quaternionf
+      68: dup
+      69: fconst_0
+      70: fconst_0
+      71: fconst_0
+      72: fconst_1
+      73: invokespecial #84                 // Method org/joml/Quaternionf."<init>":(FFFF)V
+      76: putfield      #86                 // Field rotation:Lorg/joml/Quaternionf;
+      79: return
+
+  public void setup(net.minecraft.world.level.BlockGetter, net.minecraft.world.entity.Entity, boolean, boolean, float);
+    Code:
+       0: aload_0
+       1: iconst_1
+       2: putfield      #92                 // Field initialized:Z
+       5: aload_0
+       6: aload_1
+       7: putfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+      10: aload_0
+      11: aload_2
+      12: putfield      #96                 // Field entity:Lnet/minecraft/world/entity/Entity;
+      15: aload_0
+      16: iload_3
+      17: putfield      #98                 // Field detached:Z
+      20: aload_0
+      21: aload_2
+      22: fload         5
+      24: invokevirtual #104                // Method net/minecraft/world/entity/Entity.getViewYRot:(F)F
+      27: aload_2
+      28: fload         5
+      30: invokevirtual #107                // Method net/minecraft/world/entity/Entity.getViewXRot:(F)F
+      33: invokevirtual #111                // Method setRotation:(FF)V
+      36: aload_0
+      37: fload         5
+      39: f2d
+      40: aload_2
+      41: getfield      #115                // Field net/minecraft/world/entity/Entity.xo:D
+      44: aload_2
+      45: invokevirtual #119                // Method net/minecraft/world/entity/Entity.getX:()D
+      48: invokestatic  #125                // Method net/minecraft/util/Mth.lerp:(DDD)D
+      51: fload         5
+      53: f2d
+      54: aload_2
+      55: getfield      #128                // Field net/minecraft/world/entity/Entity.yo:D
+      58: aload_2
+      59: invokevirtual #131                // Method net/minecraft/world/entity/Entity.getY:()D
+      62: invokestatic  #125                // Method net/minecraft/util/Mth.lerp:(DDD)D
+      65: fload         5
+      67: aload_0
+      68: getfield      #133                // Field eyeHeightOld:F
+      71: aload_0
+      72: getfield      #135                // Field eyeHeight:F
+      75: invokestatic  #138                // Method net/minecraft/util/Mth.lerp:(FFF)F
+      78: f2d
+      79: dadd
+      80: fload         5
+      82: f2d
+      83: aload_2
+      84: getfield      #141                // Field net/minecraft/world/entity/Entity.zo:D
+      87: aload_2
+      88: invokevirtual #144                // Method net/minecraft/world/entity/Entity.getZ:()D
+      91: invokestatic  #125                // Method net/minecraft/util/Mth.lerp:(DDD)D
+      94: invokevirtual #148                // Method setPosition:(DDD)V
+      97: iload_3
+      98: ifeq          139
+     101: iload         4
+     103: ifeq          122
+     106: aload_0
+     107: aload_0
+     108: getfield      #150                // Field yRot:F
+     111: ldc           #151                // float 180.0f
+     113: fadd
+     114: aload_0
+     115: getfield      #153                // Field xRot:F
+     118: fneg
+     119: invokevirtual #111                // Method setRotation:(FF)V
+     122: aload_0
+     123: aload_0
+     124: ldc2_w        #154                // double 4.0d
+     127: invokevirtual #159                // Method getMaxZoom:(D)D
+     130: dneg
+     131: dconst_0
+     132: dconst_0
+     133: invokevirtual #162                // Method move:(DDD)V
+     136: goto          196
+     139: aload_2
+     140: instanceof    #164                // class net/minecraft/world/entity/LivingEntity
+     143: ifeq          196
+     146: aload_2
+     147: checkcast     #164                // class net/minecraft/world/entity/LivingEntity
+     150: invokevirtual #168                // Method net/minecraft/world/entity/LivingEntity.isSleeping:()Z
+     153: ifeq          196
+     156: aload_2
+     157: checkcast     #164                // class net/minecraft/world/entity/LivingEntity
+     160: invokevirtual #172                // Method net/minecraft/world/entity/LivingEntity.getBedOrientation:()Lnet/minecraft/core/Direction;
+     163: astore        6
+     165: aload_0
+     166: aload         6
+     168: ifnull        182
+     171: aload         6
+     173: invokevirtual #178                // Method net/minecraft/core/Direction.toYRot:()F
+     176: ldc           #151                // float 180.0f
+     178: fsub
+     179: goto          183
+     182: fconst_0
+     183: fconst_0
+     184: invokevirtual #111                // Method setRotation:(FF)V
+     187: aload_0
+     188: dconst_0
+     189: ldc2_w        #181                // double 0.3d
+     192: dconst_0
+     193: invokevirtual #162                // Method move:(DDD)V
+     196: return
+
+  public void tick();
+    Code:
+       0: aload_0
+       1: getfield      #96                 // Field entity:Lnet/minecraft/world/entity/Entity;
+       4: ifnull        39
+       7: aload_0
+       8: aload_0
+       9: getfield      #135                // Field eyeHeight:F
+      12: putfield      #133                // Field eyeHeightOld:F
+      15: aload_0
+      16: dup
+      17: getfield      #135                // Field eyeHeight:F
+      20: aload_0
+      21: getfield      #96                 // Field entity:Lnet/minecraft/world/entity/Entity;
+      24: invokevirtual #193                // Method net/minecraft/world/entity/Entity.getEyeHeight:()F
+      27: aload_0
+      28: getfield      #135                // Field eyeHeight:F
+      31: fsub
+      32: ldc           #194                // float 0.5f
+      34: fmul
+      35: fadd
+      36: putfield      #135                // Field eyeHeight:F
+      39: return
+
+  private double getMaxZoom(double);
+    Code:
+       0: iconst_0
+       1: istore_3
+       2: iload_3
+       3: bipush        8
+       5: if_icmpge     229
+       8: iload_3
+       9: iconst_1
+      10: iand
+      11: iconst_2
+      12: imul
+      13: iconst_1
+      14: isub
+      15: i2f
+      16: fstore        4
+      18: iload_3
+      19: iconst_1
+      20: ishr
+      21: iconst_1
+      22: iand
+      23: iconst_2
+      24: imul
+      25: iconst_1
+      26: isub
+      27: i2f
+      28: fstore        5
+      30: iload_3
+      31: iconst_2
+      32: ishr
+      33: iconst_1
+      34: iand
+      35: iconst_2
+      36: imul
+      37: iconst_1
+      38: isub
+      39: i2f
+      40: fstore        6
+      42: fload         4
+      44: ldc           #195                // float 0.1f
+      46: fmul
+      47: fstore        4
+      49: fload         5
+      51: ldc           #195                // float 0.1f
+      53: fmul
+      54: fstore        5
+      56: fload         6
+      58: ldc           #195                // float 0.1f
+      60: fmul
+      61: fstore        6
+      63: aload_0
+      64: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+      67: fload         4
+      69: f2d
+      70: fload         5
+      72: f2d
+      73: fload         6
+      75: f2d
+      76: invokevirtual #199                // Method net/minecraft/world/phys/Vec3.add:(DDD)Lnet/minecraft/world/phys/Vec3;
+      79: astore        7
+      81: new           #60                 // class net/minecraft/world/phys/Vec3
+      84: dup
+      85: aload_0
+      86: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+      89: getfield      #202                // Field net/minecraft/world/phys/Vec3.x:D
+      92: aload_0
+      93: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+      96: invokevirtual #204                // Method org/joml/Vector3f.x:()F
+      99: f2d
+     100: dload_1
+     101: dmul
+     102: dsub
+     103: fload         4
+     105: f2d
+     106: dadd
+     107: aload_0
+     108: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+     111: getfield      #207                // Field net/minecraft/world/phys/Vec3.y:D
+     114: aload_0
+     115: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+     118: invokevirtual #209                // Method org/joml/Vector3f.y:()F
+     121: f2d
+     122: dload_1
+     123: dmul
+     124: dsub
+     125: fload         5
+     127: f2d
+     128: dadd
+     129: aload_0
+     130: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+     133: getfield      #212                // Field net/minecraft/world/phys/Vec3.z:D
+     136: aload_0
+     137: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+     140: invokevirtual #214                // Method org/joml/Vector3f.z:()F
+     143: f2d
+     144: dload_1
+     145: dmul
+     146: dsub
+     147: fload         6
+     149: f2d
+     150: dadd
+     151: invokespecial #216                // Method net/minecraft/world/phys/Vec3."<init>":(DDD)V
+     154: astore        8
+     156: aload_0
+     157: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+     160: new           #20                 // class net/minecraft/world/level/ClipContext
+     163: dup
+     164: aload         7
+     166: aload         8
+     168: getstatic     #220                // Field net/minecraft/world/level/ClipContext$Block.VISUAL:Lnet/minecraft/world/level/ClipContext$Block;
+     171: getstatic     #224                // Field net/minecraft/world/level/ClipContext$Fluid.NONE:Lnet/minecraft/world/level/ClipContext$Fluid;
+     174: aload_0
+     175: getfield      #96                 // Field entity:Lnet/minecraft/world/entity/Entity;
+     178: invokespecial #227                // Method net/minecraft/world/level/ClipContext."<init>":(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/level/ClipContext$Block;Lnet/minecraft/world/level/ClipContext$Fluid;Lnet/minecraft/world/entity/Entity;)V
+     181: invokeinterface #231,  2          // InterfaceMethod net/minecraft/world/level/BlockGetter.clip:(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;
+     186: astore        9
+     188: aload         9
+     190: invokevirtual #235                // Method net/minecraft/world/phys/HitResult.getType:()Lnet/minecraft/world/phys/HitResult$Type;
+     193: getstatic     #239                // Field net/minecraft/world/phys/HitResult$Type.MISS:Lnet/minecraft/world/phys/HitResult$Type;
+     196: if_acmpeq     223
+     199: aload         9
+     201: invokevirtual #243                // Method net/minecraft/world/phys/HitResult.getLocation:()Lnet/minecraft/world/phys/Vec3;
+     204: aload_0
+     205: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+     208: invokevirtual #247                // Method net/minecraft/world/phys/Vec3.distanceTo:(Lnet/minecraft/world/phys/Vec3;)D
+     211: dstore        10
+     213: dload         10
+     215: dload_1
+     216: dcmpg
+     217: ifge          223
+     220: dload         10
+     222: dstore_1
+     223: iinc          3, 1
+     226: goto          2
+     229: dload_1
+     230: dreturn
+
+  protected void move(double, double, double);
+    Code:
+       0: aload_0
+       1: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+       4: invokevirtual #204                // Method org/joml/Vector3f.x:()F
+       7: f2d
+       8: dload_1
+       9: dmul
+      10: aload_0
+      11: getfield      #77                 // Field up:Lorg/joml/Vector3f;
+      14: invokevirtual #204                // Method org/joml/Vector3f.x:()F
+      17: f2d
+      18: dload_3
+      19: dmul
+      20: dadd
+      21: aload_0
+      22: getfield      #79                 // Field left:Lorg/joml/Vector3f;
+      25: invokevirtual #204                // Method org/joml/Vector3f.x:()F
+      28: f2d
+      29: dload         5
+      31: dmul
+      32: dadd
+      33: dstore        7
+      35: aload_0
+      36: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+      39: invokevirtual #209                // Method org/joml/Vector3f.y:()F
+      42: f2d
+      43: dload_1
+      44: dmul
+      45: aload_0
+      46: getfield      #77                 // Field up:Lorg/joml/Vector3f;
+      49: invokevirtual #209                // Method org/joml/Vector3f.y:()F
+      52: f2d
+      53: dload_3
+      54: dmul
+      55: dadd
+      56: aload_0
+      57: getfield      #79                 // Field left:Lorg/joml/Vector3f;
+      60: invokevirtual #209                // Method org/joml/Vector3f.y:()F
+      63: f2d
+      64: dload         5
+      66: dmul
+      67: dadd
+      68: dstore        9
+      70: aload_0
+      71: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+      74: invokevirtual #214                // Method org/joml/Vector3f.z:()F
+      77: f2d
+      78: dload_1
+      79: dmul
+      80: aload_0
+      81: getfield      #77                 // Field up:Lorg/joml/Vector3f;
+      84: invokevirtual #214                // Method org/joml/Vector3f.z:()F
+      87: f2d
+      88: dload_3
+      89: dmul
+      90: dadd
+      91: aload_0
+      92: getfield      #79                 // Field left:Lorg/joml/Vector3f;
+      95: invokevirtual #214                // Method org/joml/Vector3f.z:()F
+      98: f2d
+      99: dload         5
+     101: dmul
+     102: dadd
+     103: dstore        11
+     105: aload_0
+     106: new           #60                 // class net/minecraft/world/phys/Vec3
+     109: dup
+     110: aload_0
+     111: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+     114: getfield      #202                // Field net/minecraft/world/phys/Vec3.x:D
+     117: dload         7
+     119: dadd
+     120: aload_0
+     121: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+     124: getfield      #207                // Field net/minecraft/world/phys/Vec3.y:D
+     127: dload         9
+     129: dadd
+     130: aload_0
+     131: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+     134: getfield      #212                // Field net/minecraft/world/phys/Vec3.z:D
+     137: dload         11
+     139: dadd
+     140: invokespecial #216                // Method net/minecraft/world/phys/Vec3."<init>":(DDD)V
+     143: invokevirtual #261                // Method setPosition:(Lnet/minecraft/world/phys/Vec3;)V
+     146: return
+
+  protected void setRotation(float, float);
+    Code:
+       0: aload_0
+       1: fload_2
+       2: putfield      #153                // Field xRot:F
+       5: aload_0
+       6: fload_1
+       7: putfield      #150                // Field yRot:F
+      10: aload_0
+      11: getfield      #86                 // Field rotation:Lorg/joml/Quaternionf;
+      14: fload_1
+      15: fneg
+      16: ldc_w         #267                // float 0.017453292f
+      19: fmul
+      20: fload_2
+      21: ldc_w         #267                // float 0.017453292f
+      24: fmul
+      25: fconst_0
+      26: invokevirtual #271                // Method org/joml/Quaternionf.rotationYXZ:(FFF)Lorg/joml/Quaternionf;
+      29: pop
+      30: aload_0
+      31: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+      34: fconst_0
+      35: fconst_0
+      36: fconst_1
+      37: invokevirtual #275                // Method org/joml/Vector3f.set:(FFF)Lorg/joml/Vector3f;
+      40: aload_0
+      41: getfield      #86                 // Field rotation:Lorg/joml/Quaternionf;
+      44: invokevirtual #279                // Method org/joml/Vector3f.rotate:(Lorg/joml/Quaternionfc;)Lorg/joml/Vector3f;
+      47: pop
+      48: aload_0
+      49: getfield      #77                 // Field up:Lorg/joml/Vector3f;
+      52: fconst_0
+      53: fconst_1
+      54: fconst_0
+      55: invokevirtual #275                // Method org/joml/Vector3f.set:(FFF)Lorg/joml/Vector3f;
+      58: aload_0
+      59: getfield      #86                 // Field rotation:Lorg/joml/Quaternionf;
+      62: invokevirtual #279                // Method org/joml/Vector3f.rotate:(Lorg/joml/Quaternionfc;)Lorg/joml/Vector3f;
+      65: pop
+      66: aload_0
+      67: getfield      #79                 // Field left:Lorg/joml/Vector3f;
+      70: fconst_1
+      71: fconst_0
+      72: fconst_0
+      73: invokevirtual #275                // Method org/joml/Vector3f.set:(FFF)Lorg/joml/Vector3f;
+      76: aload_0
+      77: getfield      #86                 // Field rotation:Lorg/joml/Quaternionf;
+      80: invokevirtual #279                // Method org/joml/Vector3f.rotate:(Lorg/joml/Quaternionfc;)Lorg/joml/Vector3f;
+      83: pop
+      84: return
+
+  protected void setPosition(double, double, double);
+    Code:
+       0: aload_0
+       1: new           #60                 // class net/minecraft/world/phys/Vec3
+       4: dup
+       5: dload_1
+       6: dload_3
+       7: dload         5
+       9: invokespecial #216                // Method net/minecraft/world/phys/Vec3."<init>":(DDD)V
+      12: invokevirtual #261                // Method setPosition:(Lnet/minecraft/world/phys/Vec3;)V
+      15: return
+
+  protected void setPosition(net.minecraft.world.phys.Vec3);
+    Code:
+       0: aload_0
+       1: aload_1
+       2: putfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+       5: aload_0
+       6: getfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+       9: aload_1
+      10: getfield      #202                // Field net/minecraft/world/phys/Vec3.x:D
+      13: aload_1
+      14: getfield      #207                // Field net/minecraft/world/phys/Vec3.y:D
+      17: aload_1
+      18: getfield      #212                // Field net/minecraft/world/phys/Vec3.z:D
+      21: invokevirtual #287                // Method net/minecraft/core/BlockPos$MutableBlockPos.set:(DDD)Lnet/minecraft/core/BlockPos$MutableBlockPos;
+      24: pop
+      25: return
+
+  public net.minecraft.world.phys.Vec3 getPosition();
+    Code:
+       0: aload_0
+       1: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+       4: areturn
+
+  public net.minecraft.core.BlockPos getBlockPosition();
+    Code:
+       0: aload_0
+       1: getfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+       4: areturn
+
+  public float getXRot();
+    Code:
+       0: aload_0
+       1: getfield      #153                // Field xRot:F
+       4: freturn
+
+  public float getYRot();
+    Code:
+       0: aload_0
+       1: getfield      #150                // Field yRot:F
+       4: freturn
+
+  public org.joml.Quaternionf rotation();
+    Code:
+       0: aload_0
+       1: getfield      #86                 // Field rotation:Lorg/joml/Quaternionf;
+       4: areturn
+
+  public net.minecraft.world.entity.Entity getEntity();
+    Code:
+       0: aload_0
+       1: getfield      #96                 // Field entity:Lnet/minecraft/world/entity/Entity;
+       4: areturn
+
+  public boolean isInitialized();
+    Code:
+       0: aload_0
+       1: getfield      #92                 // Field initialized:Z
+       4: ireturn
+
+  public boolean isDetached();
+    Code:
+       0: aload_0
+       1: getfield      #98                 // Field detached:Z
+       4: ireturn
+
+  public net.minecraft.client.Camera$NearPlane getNearPlane();
+    Code:
+       0: invokestatic  #306                // Method net/minecraft/client/Minecraft.getInstance:()Lnet/minecraft/client/Minecraft;
+       3: astore_1
+       4: aload_1
+       5: invokevirtual #310                // Method net/minecraft/client/Minecraft.getWindow:()Lcom/mojang/blaze3d/platform/Window;
+       8: invokevirtual #316                // Method com/mojang/blaze3d/platform/Window.getWidth:()I
+      11: i2d
+      12: aload_1
+      13: invokevirtual #310                // Method net/minecraft/client/Minecraft.getWindow:()Lcom/mojang/blaze3d/platform/Window;
+      16: invokevirtual #319                // Method com/mojang/blaze3d/platform/Window.getHeight:()I
+      19: i2d
+      20: ddiv
+      21: dstore_2
+      22: aload_1
+      23: getfield      #323                // Field net/minecraft/client/Minecraft.options:Lnet/minecraft/client/Options;
+      26: invokevirtual #329                // Method net/minecraft/client/Options.fov:()Lnet/minecraft/client/OptionInstance;
+      29: invokevirtual #335                // Method net/minecraft/client/OptionInstance.get:()Ljava/lang/Object;
+      32: checkcast     #337                // class java/lang/Integer
+      35: invokevirtual #340                // Method java/lang/Integer.intValue:()I
+      38: i2f
+      39: ldc_w         #267                // float 0.017453292f
+      42: fmul
+      43: f2d
+      44: ldc2_w        #341                // double 2.0d
+      47: ddiv
+      48: invokestatic  #347                // Method java/lang/Math.tan:(D)D
+      51: ldc2_w        #348                // double 0.05000000074505806d
+      54: dmul
+      55: dstore        4
+      57: dload         4
+      59: dload_2
+      60: dmul
+      61: dstore        6
+      63: new           #60                 // class net/minecraft/world/phys/Vec3
+      66: dup
+      67: aload_0
+      68: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+      71: invokespecial #352                // Method net/minecraft/world/phys/Vec3."<init>":(Lorg/joml/Vector3f;)V
+      74: ldc2_w        #348                // double 0.05000000074505806d
+      77: invokevirtual #356                // Method net/minecraft/world/phys/Vec3.scale:(D)Lnet/minecraft/world/phys/Vec3;
+      80: astore        8
+      82: new           #60                 // class net/minecraft/world/phys/Vec3
+      85: dup
+      86: aload_0
+      87: getfield      #79                 // Field left:Lorg/joml/Vector3f;
+      90: invokespecial #352                // Method net/minecraft/world/phys/Vec3."<init>":(Lorg/joml/Vector3f;)V
+      93: dload         6
+      95: invokevirtual #356                // Method net/minecraft/world/phys/Vec3.scale:(D)Lnet/minecraft/world/phys/Vec3;
+      98: astore        9
+     100: new           #60                 // class net/minecraft/world/phys/Vec3
+     103: dup
+     104: aload_0
+     105: getfield      #77                 // Field up:Lorg/joml/Vector3f;
+     108: invokespecial #352                // Method net/minecraft/world/phys/Vec3."<init>":(Lorg/joml/Vector3f;)V
+     111: dload         4
+     113: invokevirtual #356                // Method net/minecraft/world/phys/Vec3.scale:(D)Lnet/minecraft/world/phys/Vec3;
+     116: astore        10
+     118: new           #11                 // class net/minecraft/client/Camera$NearPlane
+     121: dup
+     122: aload         8
+     124: aload         9
+     126: aload         10
+     128: invokespecial #359                // Method net/minecraft/client/Camera$NearPlane."<init>":(Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;)V
+     131: areturn
+
+  public net.minecraft.world.level.material.FogType getFluidInCamera();
+    Code:
+       0: aload_0
+       1: getfield      #92                 // Field initialized:Z
+       4: ifne          11
+       7: getstatic     #369                // Field net/minecraft/world/level/material/FogType.NONE:Lnet/minecraft/world/level/material/FogType;
+      10: areturn
+      11: aload_0
+      12: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+      15: aload_0
+      16: getfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+      19: invokeinterface #373,  2          // InterfaceMethod net/minecraft/world/level/BlockGetter.getFluidState:(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;
+      24: astore_1
+      25: aload_1
+      26: getstatic     #379                // Field net/minecraft/tags/FluidTags.WATER:Lnet/minecraft/tags/TagKey;
+      29: invokevirtual #385                // Method net/minecraft/world/level/material/FluidState.is:(Lnet/minecraft/tags/TagKey;)Z
+      32: ifeq          72
+      35: aload_0
+      36: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+      39: getfield      #207                // Field net/minecraft/world/phys/Vec3.y:D
+      42: aload_0
+      43: getfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+      46: invokevirtual #387                // Method net/minecraft/core/BlockPos$MutableBlockPos.getY:()I
+      49: i2f
+      50: aload_1
+      51: aload_0
+      52: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+      55: aload_0
+      56: getfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+      59: invokevirtual #390                // Method net/minecraft/world/level/material/FluidState.getHeight:(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F
+      62: fadd
+      63: f2d
+      64: dcmpg
+      65: ifge          72
+      68: getstatic     #392                // Field net/minecraft/world/level/material/FogType.WATER:Lnet/minecraft/world/level/material/FogType;
+      71: areturn
+      72: aload_0
+      73: invokevirtual #394                // Method getNearPlane:()Lnet/minecraft/client/Camera$NearPlane;
+      76: astore_2
+      77: iconst_5
+      78: anewarray     #60                 // class net/minecraft/world/phys/Vec3
+      81: dup
+      82: iconst_0
+      83: aload_2
+      84: getfield      #397                // Field net/minecraft/client/Camera$NearPlane.forward:Lnet/minecraft/world/phys/Vec3;
+      87: aastore
+      88: dup
+      89: iconst_1
+      90: aload_2
+      91: invokevirtual #400                // Method net/minecraft/client/Camera$NearPlane.getTopLeft:()Lnet/minecraft/world/phys/Vec3;
+      94: aastore
+      95: dup
+      96: iconst_2
+      97: aload_2
+      98: invokevirtual #403                // Method net/minecraft/client/Camera$NearPlane.getTopRight:()Lnet/minecraft/world/phys/Vec3;
+     101: aastore
+     102: dup
+     103: iconst_3
+     104: aload_2
+     105: invokevirtual #406                // Method net/minecraft/client/Camera$NearPlane.getBottomLeft:()Lnet/minecraft/world/phys/Vec3;
+     108: aastore
+     109: dup
+     110: iconst_4
+     111: aload_2
+     112: invokevirtual #409                // Method net/minecraft/client/Camera$NearPlane.getBottomRight:()Lnet/minecraft/world/phys/Vec3;
+     115: aastore
+     116: invokestatic  #415                // Method java/util/Arrays.asList:([Ljava/lang/Object;)Ljava/util/List;
+     119: invokeinterface #421,  1          // InterfaceMethod java/util/List.iterator:()Ljava/util/Iterator;
+     124: astore_3
+     125: aload_3
+     126: invokeinterface #426,  1          // InterfaceMethod java/util/Iterator.hasNext:()Z
+     131: ifeq          250
+     134: aload_3
+     135: invokeinterface #429,  1          // InterfaceMethod java/util/Iterator.next:()Ljava/lang/Object;
+     140: checkcast     #60                 // class net/minecraft/world/phys/Vec3
+     143: astore        4
+     145: aload_0
+     146: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+     149: aload         4
+     151: invokevirtual #432                // Method net/minecraft/world/phys/Vec3.add:(Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/phys/Vec3;
+     154: astore        5
+     156: aload         5
+     158: invokestatic  #436                // Method net/minecraft/core/BlockPos.containing:(Lnet/minecraft/core/Position;)Lnet/minecraft/core/BlockPos;
+     161: astore        6
+     163: aload_0
+     164: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+     167: aload         6
+     169: invokeinterface #373,  2          // InterfaceMethod net/minecraft/world/level/BlockGetter.getFluidState:(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/material/FluidState;
+     174: astore        7
+     176: aload         7
+     178: getstatic     #439                // Field net/minecraft/tags/FluidTags.LAVA:Lnet/minecraft/tags/TagKey;
+     181: invokevirtual #385                // Method net/minecraft/world/level/material/FluidState.is:(Lnet/minecraft/tags/TagKey;)Z
+     184: ifeq          219
+     187: aload         5
+     189: getfield      #207                // Field net/minecraft/world/phys/Vec3.y:D
+     192: aload         7
+     194: aload_0
+     195: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+     198: aload         6
+     200: invokevirtual #390                // Method net/minecraft/world/level/material/FluidState.getHeight:(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;)F
+     203: aload         6
+     205: invokevirtual #440                // Method net/minecraft/core/BlockPos.getY:()I
+     208: i2f
+     209: fadd
+     210: f2d
+     211: dcmpg
+     212: ifgt          247
+     215: getstatic     #442                // Field net/minecraft/world/level/material/FogType.LAVA:Lnet/minecraft/world/level/material/FogType;
+     218: areturn
+     219: aload_0
+     220: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+     223: aload         6
+     225: invokeinterface #446,  2          // InterfaceMethod net/minecraft/world/level/BlockGetter.getBlockState:(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;
+     230: astore        8
+     232: aload         8
+     234: getstatic     #452                // Field net/minecraft/world/level/block/Blocks.POWDER_SNOW:Lnet/minecraft/world/level/block/Block;
+     237: invokevirtual #457                // Method net/minecraft/world/level/block/state/BlockState.is:(Lnet/minecraft/world/level/block/Block;)Z
+     240: ifeq          247
+     243: getstatic     #459                // Field net/minecraft/world/level/material/FogType.POWDER_SNOW:Lnet/minecraft/world/level/material/FogType;
+     246: areturn
+     247: goto          125
+     250: getstatic     #369                // Field net/minecraft/world/level/material/FogType.NONE:Lnet/minecraft/world/level/material/FogType;
+     253: areturn
+
+  public final org.joml.Vector3f getLookVector();
+    Code:
+       0: aload_0
+       1: getfield      #75                 // Field forwards:Lorg/joml/Vector3f;
+       4: areturn
+
+  public final org.joml.Vector3f getUpVector();
+    Code:
+       0: aload_0
+       1: getfield      #77                 // Field up:Lorg/joml/Vector3f;
+       4: areturn
+
+  public final org.joml.Vector3f getLeftVector();
+    Code:
+       0: aload_0
+       1: getfield      #79                 // Field left:Lorg/joml/Vector3f;
+       4: areturn
+
+  public void reset();
+    Code:
+       0: aload_0
+       1: aconst_null
+       2: putfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+       5: aload_0
+       6: aconst_null
+       7: putfield      #96                 // Field entity:Lnet/minecraft/world/entity/Entity;
+      10: aload_0
+      11: iconst_0
+      12: putfield      #92                 // Field initialized:Z
+      15: return
+
+  public void setAnglesInternal(float, float);
+    Code:
+       0: aload_0
+       1: fload_1
+       2: putfield      #150                // Field yRot:F
+       5: aload_0
+       6: fload_2
+       7: putfield      #153                // Field xRot:F
+      10: return
+
+  public net.minecraft.world.level.block.state.BlockState getBlockAtCamera();
+    Code:
+       0: aload_0
+       1: getfield      #92                 // Field initialized:Z
+       4: ifne          14
+       7: getstatic     #481                // Field net/minecraft/world/level/block/Blocks.AIR:Lnet/minecraft/world/level/block/Block;
+      10: invokevirtual #486                // Method net/minecraft/world/level/block/Block.defaultBlockState:()Lnet/minecraft/world/level/block/state/BlockState;
+      13: areturn
+      14: aload_0
+      15: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+      18: aload_0
+      19: getfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+      22: invokeinterface #446,  2          // InterfaceMethod net/minecraft/world/level/BlockGetter.getBlockState:(Lnet/minecraft/core/BlockPos;)Lnet/minecraft/world/level/block/state/BlockState;
+      27: aload_0
+      28: getfield      #94                 // Field level:Lnet/minecraft/world/level/BlockGetter;
+      31: aload_0
+      32: getfield      #68                 // Field blockPosition:Lnet/minecraft/core/BlockPos$MutableBlockPos;
+      35: aload_0
+      36: getfield      #65                 // Field position:Lnet/minecraft/world/phys/Vec3;
+      39: invokevirtual #490                // Method net/minecraft/world/level/block/state/BlockState.getStateAtViewpoint:(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/phys/Vec3;)Lnet/minecraft/world/level/block/state/BlockState;
+      42: areturn
+}

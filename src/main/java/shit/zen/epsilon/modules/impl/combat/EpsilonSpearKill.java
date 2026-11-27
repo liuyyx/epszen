@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.TickEvent;
 import shit.zen.modules.Category;
@@ -164,7 +164,7 @@ public class EpsilonSpearKill extends Module {
         }
         if (entity instanceof Player player) {
             return players.getValue()
-                    && !EpsilonFriendManager.isFriend(player)
+                    && (EpsilonClientSetting.INSTANCE == null || !EpsilonClientSetting.INSTANCE.isFriendly(player))
                     && (!entity.isInvisible() || invisible.getValue());
         }
         if (entity instanceof Villager) {

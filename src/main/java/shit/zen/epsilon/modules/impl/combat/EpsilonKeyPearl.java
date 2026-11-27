@@ -4,6 +4,7 @@ import net.minecraft.network.protocol.game.ServerboundSwingPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Items;
+import shit.zen.epsilon.manager.EpsilonNotificationManager;
 import shit.zen.epsilon.manager.RotationManager;
 import shit.zen.epsilon.modules.impl.movement.EpsilonNoSlowdown;
 import shit.zen.epsilon.util.FindItemResult;
@@ -17,7 +18,6 @@ import shit.zen.modules.Module;
 import shit.zen.settings.impl.BooleanSetting;
 import shit.zen.settings.impl.KeybindSetting;
 import shit.zen.settings.impl.NumberSetting;
-import shit.zen.utils.misc.ChatUtil;
 import shit.zen.utils.rotation.Rotation;
 import shit.zen.utils.rotation.RotationHandler;
 
@@ -106,8 +106,8 @@ public class EpsilonKeyPearl extends Module {
         EpsilonNoSlowdown noSlowdown = EpsilonNoSlowdown.INSTANCE;
         if (noSlowdown != null && noSlowdown.isWorking()) {
             if (pauseOnEat.getValue()) return;
-            ChatUtil.print("§e[Key Pearl] " + noSlowdown.getName()
-                    + ": Disabled while throwing an ender pearl");
+            EpsilonNotificationManager.INSTANCE.warning(noSlowdown.getName(),
+                    "Disabled while throwing an ender pearl");
             noSlowdown.stop();
         }
 

@@ -12,6 +12,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import shit.zen.ZenClient;
+import shit.zen.epsilon.gui.EpsilonGuiTheme;
 import shit.zen.gui.panel.CategoryBar;
 import shit.zen.gui.panel.KeybindOverlay;
 import shit.zen.gui.panel.ModuleListPanel;
@@ -38,20 +39,7 @@ import shit.zen.utils.render.RenderUtil;
  */
 public class PanelClickGui extends Screen {
 
-    // MD3Theme palette
-    private static final Color SHADOW = new Color(0, 0, 0, 96);
-    private static final Color SURFACE = new Color(20, 18, 24, 238);
-    private static final Color SURFACE_DIM = new Color(15, 13, 19, 232);
-    private static final Color SURFACE_CONTAINER = new Color(33, 31, 38, 244);
-    private static final Color SURFACE_CONTAINER_HIGH = new Color(43, 41, 48, 248);
-    private static final Color SECONDARY_CONTAINER = new Color(74, 68, 88, 236);
-    private static final Color OUTLINE = new Color(147, 143, 153, 180);
-    private static final Color OUTLINE_SOFT = new Color(147, 143, 153, 96);
-    private static final Color PRIMARY = new Color(208, 188, 255);
-    private static final Color ON_PRIMARY_CONTAINER = new Color(234, 221, 255);
-    private static final Color TEXT_PRIMARY = new Color(230, 224, 233);
-    private static final Color TEXT_SECONDARY = new Color(202, 196, 208);
-    private static final Color TEXT_MUTED = new Color(147, 143, 153);
+    // 配色统一从 EpsilonGuiTheme 实时读取，applyPreset 后自动同步。
 
     // MD3Theme metrics
     private static final float PANEL_RADIUS = 17.0f;
@@ -391,17 +379,17 @@ public class PanelClickGui extends Screen {
         float zoom = Math.max(0.01f, this.currentScale);
         int blur = Math.max(1, Math.round(PANEL_SHADOW_BLUR * zoom));
         RenderUtil.drawShadow(guiGraphics.pose(), this.panelX, this.panelY,
-                Math.max(0, this.panelWidth), Math.max(0, this.panelHeight), blur, SHADOW.getRGB());
+                Math.max(0, this.panelWidth), Math.max(0, this.panelHeight), blur, EpsilonGuiTheme.SHADOW.getRGB());
         RenderUtil.drawRoundedRect(guiGraphics.pose(), this.panelX, this.panelY,
                 Math.max(0, this.panelWidth), Math.max(0, this.panelHeight),
-                Math.max(0.0f, PANEL_RADIUS * zoom), withAlpha(SURFACE, alpha));
+                Math.max(0.0f, PANEL_RADIUS * zoom), withAlpha(EpsilonGuiTheme.SURFACE, alpha));
     }
 
     private void drawRail(GuiGraphics guiGraphics, int mouseX, int mouseY, float alpha) {
         float zoom = Math.max(0.01f, this.currentScale);
         RenderUtil.drawRoundedRect(guiGraphics.pose(), this.railX, this.railY,
                 Math.max(0.0f, this.railWidth), Math.max(0.0f, this.railHeight),
-                Math.max(0.0f, SECTION_RADIUS * zoom), withAlpha(SURFACE_DIM, alpha));
+                Math.max(0.0f, SECTION_RADIUS * zoom), withAlpha(EpsilonGuiTheme.SURFACE_DIM, alpha));
 
         float menuX = this.railX + RAIL_MENU_INSET * zoom;
         float menuY = this.railY + 4.0f * zoom;
@@ -411,14 +399,14 @@ public class PanelClickGui extends Screen {
         if (this.hamburgerHover > 0.01f) {
             RenderUtil.drawRoundedRect(guiGraphics.pose(), menuX, menuY, menuSize, menuSize,
                     Math.max(0.0f, 12.0f * zoom),
-                    withAlpha(SURFACE_CONTAINER_HIGH, this.hamburgerHover * alpha));
+                    withAlpha(EpsilonGuiTheme.SURFACE_CONTAINER_HIGH, this.hamburgerHover * alpha));
         }
         float barX = menuX + 8.0f * zoom;
         float barY = menuY + 9.0f * zoom;
         for (int i = 0; i < 3; i++) {
             RenderUtil.drawFilledRect(guiGraphics.pose(), barX, barY + i * 4.0f * zoom,
                     Math.max(0.0f, 12.0f * zoom), Math.max(0.0f, 1.6f * zoom),
-                    withAlpha(TEXT_PRIMARY, alpha));
+                    withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, alpha));
         }
 
         float content = this.railContentProgress();
@@ -437,17 +425,17 @@ public class PanelClickGui extends Screen {
             if (content > 0.02f) {
                 float titleX = this.railX + 38.0f * zoom - (1.0f - content) * 8.0f * zoom;
                 GlHelper.drawText("EPSILON", titleX, this.railY + 7.0f * zoom, titleFont,
-                        withAlpha(TEXT_PRIMARY, content * alpha));
+                        withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, content * alpha));
                 GlHelper.drawText("26.2", titleX, this.railY + 20.0f * zoom, subFont,
-                        withAlpha(TEXT_SECONDARY, 0.82f * content * alpha));
+                        withAlpha(EpsilonGuiTheme.TEXT_SECONDARY, 0.82f * content * alpha));
                 float dividerY = this.railY + 31.0f * zoom;
                 float dividerWidth = Math.max(0.0f, (this.railWidth - 14.0f * zoom) * content);
                 RenderUtil.drawFilledRect(guiGraphics.pose(), this.railX + 7.0f * zoom, dividerY,
                         dividerWidth, Math.max(0.0f, zoom),
-                        withAlpha(OUTLINE_SOFT, 0.8f * content * alpha));
+                        withAlpha(EpsilonGuiTheme.OUTLINE_SOFT, 0.8f * content * alpha));
                 RenderUtil.drawFilledRect(guiGraphics.pose(), this.railX + 7.0f * zoom, dividerY,
                         Math.max(0.0f, Math.min(18.0f * zoom, dividerWidth)), Math.max(0.0f, zoom),
-                        withAlpha(TEXT_SECONDARY, 0.32f * content * alpha));
+                        withAlpha(EpsilonGuiTheme.TEXT_SECONDARY, 0.32f * content * alpha));
             }
 
             for (int i = 0; i < categories.length; i++) {
@@ -463,8 +451,8 @@ public class PanelClickGui extends Screen {
                     RenderUtil.drawRoundedRect(guiGraphics.pose(), this.railX + 5.0f * zoom, itemY,
                             itemWidth, Math.max(0.0f, RAIL_ITEM_HEIGHT * zoom),
                             Math.max(0.0f, CARD_RADIUS * zoom),
-                            selected ? withAlpha(SECONDARY_CONTAINER, alpha)
-                                    : withAlpha(SURFACE_CONTAINER_HIGH, hover * alpha));
+                            selected ? withAlpha(EpsilonGuiTheme.SECONDARY_CONTAINER, alpha)
+                                    : withAlpha(EpsilonGuiTheme.SURFACE_CONTAINER_HIGH, hover * alpha));
                 }
 
                 String icon = CATEGORY_ICONS.get(category);
@@ -473,23 +461,23 @@ public class PanelClickGui extends Screen {
                 }
                 float iconX = content > 0.4f ? this.railX + 11.0f * zoom
                         : this.railX + 5.0f * zoom + (itemWidth - 18.0f * zoom) / 2.0f;
-                int iconColor = selected ? withAlpha(ON_PRIMARY_CONTAINER, alpha)
-                        : withAlpha(TEXT_SECONDARY, alpha);
+                int iconColor = selected ? withAlpha(EpsilonGuiTheme.ON_PRIMARY_CONTAINER, alpha)
+                        : withAlpha(EpsilonGuiTheme.TEXT_SECONDARY, alpha);
                 if (selected || hover > 0.01f) {
                     TextGlow.drawGlowText(icon, iconX, itemY + 8.0f * zoom, iconFont, iconColor,
-                            withAlpha(PRIMARY, 0.28f * alpha), 6.0f * zoom);
+                            withAlpha(EpsilonGuiTheme.PRIMARY, 0.28f * alpha), 6.0f * zoom);
                 } else {
                     GlHelper.drawText(icon, iconX, itemY + 8.0f * zoom, iconFont, iconColor);
                 }
                 if (content > 0.02f) {
                     float labelX = this.railX + 30.0f * zoom - (1.0f - content) * 5.0f * zoom;
                     GlHelper.drawText(category.displayName, labelX, itemY + 12.0f * zoom, labelFont,
-                            withAlpha(selected ? ON_PRIMARY_CONTAINER : TEXT_PRIMARY, content * alpha));
+                            withAlpha(selected ? EpsilonGuiTheme.ON_PRIMARY_CONTAINER : EpsilonGuiTheme.TEXT_PRIMARY, content * alpha));
                     String count = twoDigits(categoryCount(category));
                     float countWidth = GlHelper.getStringWidth(count, countFont);
                     GlHelper.drawText(count, this.railX + this.railWidth - 6.0f * zoom - countWidth,
                             itemY + 13.0f * zoom, countFont,
-                            withAlpha(selected ? ON_PRIMARY_CONTAINER : TEXT_SECONDARY, 0.85f * content * alpha));
+                            withAlpha(selected ? EpsilonGuiTheme.ON_PRIMARY_CONTAINER : EpsilonGuiTheme.TEXT_SECONDARY, 0.85f * content * alpha));
                 }
             }
 
@@ -499,16 +487,16 @@ public class PanelClickGui extends Screen {
                 RenderUtil.drawRoundedRect(guiGraphics.pose(), this.railX + 5.0f * zoom, settingsY,
                         itemWidth, Math.max(0.0f, RAIL_ITEM_HEIGHT * zoom),
                         Math.max(0.0f, CARD_RADIUS * zoom),
-                        withAlpha(SURFACE_CONTAINER_HIGH, this.settingsItemHover * alpha));
+                        withAlpha(EpsilonGuiTheme.SURFACE_CONTAINER_HIGH, this.settingsItemHover * alpha));
             }
             float settingsIconX = content > 0.4f ? this.railX + 11.0f * zoom
                     : this.railX + 5.0f * zoom + (itemWidth - 18.0f * zoom) / 2.0f;
             GlHelper.drawText(ICON_SETTINGS, settingsIconX, settingsY + 8.0f * zoom, iconFont,
-                    withAlpha(TEXT_SECONDARY, alpha));
+                    withAlpha(EpsilonGuiTheme.TEXT_SECONDARY, alpha));
             if (content > 0.02f) {
                 float labelX = this.railX + 30.0f * zoom - (1.0f - content) * 5.0f * zoom;
                 GlHelper.drawText("Settings", labelX, settingsY + 12.0f * zoom, labelFont,
-                        withAlpha(TEXT_PRIMARY, content * alpha));
+                        withAlpha(EpsilonGuiTheme.TEXT_PRIMARY, content * alpha));
             }
         });
     }
@@ -534,7 +522,7 @@ public class PanelClickGui extends Screen {
         float zoom = Math.max(0.01f, this.currentScale);
         RenderUtil.drawRoundedRect(guiGraphics.pose(), this.searchX, this.searchY,
                 Math.max(0.0f, this.searchWidth), Math.max(0.0f, this.searchHeight),
-                Math.max(0.0f, 7.0f * zoom), withAlpha(SURFACE_CONTAINER, alpha));
+                Math.max(0.0f, 7.0f * zoom), withAlpha(EpsilonGuiTheme.SURFACE_CONTAINER, alpha));
         float hoverTarget = this.isPointInRect(mouseX, mouseY, this.searchX, this.searchY,
                 this.searchWidth, this.searchHeight) ? 1.0f : 0.0f;
         this.searchHover = LerpUtil.lerp(this.searchHover, hoverTarget, 0.16f);
@@ -542,14 +530,14 @@ public class PanelClickGui extends Screen {
         RenderUtil.drawFilledRect(guiGraphics.pose(), this.searchX + zoom,
                 this.searchY + this.searchHeight - Math.max(0.0f, zoom),
                 Math.max(0.0f, this.searchWidth - 2.0f * zoom), Math.max(0.0f, zoom),
-                withAlpha(PRIMARY, (0.3f + 0.7f * indicator) * alpha));
+                withAlpha(EpsilonGuiTheme.PRIMARY, (0.3f + 0.7f * indicator) * alpha));
 
         Renderer.renderConsumer(drawContext -> {
             FontRenderer iconFont = FontPresets.epsilonIcons(11.0f * zoom);
             FontRenderer font = FontPresets.epsilonDefault(8.0f * zoom);
             GlHelper.drawText(ICON_SEARCH, this.searchX + 3.0f * zoom,
                     this.searchY + (this.searchHeight - 11.0f * zoom) / 2.0f, iconFont,
-                    withAlpha(TEXT_MUTED, alpha));
+                    withAlpha(EpsilonGuiTheme.TEXT_MUTED, alpha));
             float textX = this.searchX + 16.0f * zoom;
             float textY = this.searchY + (this.searchHeight - Math.max(0.0f, font.getMetrics().capHeight())) / 2.0f;
             float available = Math.max(0.0f, this.searchX + this.searchWidth - 4.0f * zoom - textX);
@@ -558,13 +546,13 @@ public class PanelClickGui extends Screen {
                 text = text.substring(1);
             }
             GlHelper.drawText(text, textX, textY, font,
-                    withAlpha(this.searchQuery.isEmpty() ? TEXT_MUTED : TEXT_PRIMARY, alpha));
+                    withAlpha(this.searchQuery.isEmpty() ? EpsilonGuiTheme.TEXT_MUTED : EpsilonGuiTheme.TEXT_PRIMARY, alpha));
             if (this.searchFocused) {
                 float blink = (float) (Math.sin((System.currentTimeMillis() - this.searchCursorTime) / 200.0) * 0.5 + 0.5);
                 float cursorX = textX + GlHelper.getStringWidth(text, font) + 2.0f * zoom;
                 RenderUtil.drawFilledRect(guiGraphics.pose(), cursorX, this.searchY + 3.0f * zoom,
                         Math.max(0.0f, zoom), Math.max(0.0f, this.searchHeight - 6.0f * zoom),
-                        withAlpha(PRIMARY, blink * alpha));
+                        withAlpha(EpsilonGuiTheme.PRIMARY, blink * alpha));
             }
         });
     }

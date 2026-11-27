@@ -50,8 +50,8 @@ import shit.zen.utils.render.RenderUtil;
  * {@link RenderUtil}. Coordinates are camera-relative, as in OpenZen's chest ESP and Xray.</p>
  *
  * <p>Epsilon's {@code addBlurredBox} used a 3D Gaussian blur shader. 1.20.1 has no world-space
- * blur pass, so Blur/Blur Strength instead modulate a translucent halo around each box; the
- * original shader effect itself cannot be expressed (see the port report).</p>
+ * blur pass, so Blur/Blur Strength instead drive four nested translucent shells around each box;
+ * the original shader effect itself cannot be expressed (see the port report).</p>
  */
 public class EpsilonBlockESP extends Module {
 
@@ -158,8 +158,8 @@ public class EpsilonBlockESP extends Module {
         Vec3 cameraPos = camera.getPosition();
         Color side = this.sideColor.getValue();
         Color line = this.lineColor.getValue();
-        double haloExpand = Math.max(0.0, this.blurStrength.getValue().doubleValue() * 0.015);
-        Color halo = new Color(side.getRed(), side.getGreen(), side.getBlue(), Math.max(1, side.getAlpha() / 3));
+        double blurRadius = Math.max(0.0, this.blurStrength.getValue().doubleValue() * 0.015);
+        boolean drawHalo = this.blur.getValue() && blurRadius > 0.0;
 
         ShaderInstance prevShader = RenderSystem.getShader();
         RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -170,9 +170,16 @@ public class EpsilonBlockESP extends Module {
             // 保证模糊始终在最底，后一个盒子的填充不会盖住前一个盒子的描边。
             for (AABB box : current) {
                 AABB relative = box.move(-cameraPos.x, -cameraPos.y, -cameraPos.z);
-                if (this.blur.getValue()) {
-                    RenderUtil.drawFilledColoredBox(
-                            relative.expandTowards(haloExpand, haloExpand, haloExpand), poseStack, halo, halo);
+                if (drawHalo) {
+                    for (int layer = 0; layer < EpsilonHalo.LAYERS; layer++) {
+                        double expand = blurRadius * EpsilonHalo.radiusFactor(layer);
+                        if (expand <= 0.0) {
+                            continue;
+                        }
+                        Color halo = EpsilonHalo.color(side, layer);
+                        RenderUtil.drawFilledColoredBox(
+                                relative.expandTowards(expand, expand, expand), poseStack, halo, halo);
+                    }
                 }
             }
             for (AABB box : current) {

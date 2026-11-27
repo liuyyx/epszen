@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.TickEvent;
 import shit.zen.epsilon.modules.impl.combat.EpsilonAntiBot;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.modules.Category;
 import shit.zen.modules.Module;
 import shit.zen.settings.impl.BooleanSetting;
@@ -135,7 +135,7 @@ public class EpsilonMultiAura extends Module {
         if (maxFov < 360.0F && !isInFov(entity, eye, maxFov)) return false;
 
         if (entity instanceof Player player) {
-            if (EpsilonFriendManager.isFriend(player)) return false;
+            if (EpsilonClientSetting.INSTANCE != null && EpsilonClientSetting.INSTANCE.isFriendly(player)) return false;
             if (!targetPlayer.getValue()) return false;
             return !entity.isInvisible() || targetInvisible.getValue();
         }

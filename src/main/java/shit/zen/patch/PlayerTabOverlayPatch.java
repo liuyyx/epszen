@@ -25,6 +25,7 @@ import shit.zen.ClientBase;
 import shit.zen.ZenClient;
 import shit.zen.event.impl.ChatReceiveEvent;
 import shit.zen.hud.TabListInfo;
+import shit.zen.epsilon.hud.EpsilonIsland;
 import shit.zen.modules.impl.render.Watermark;
 import shit.zen.settings.impl.ModeSetting;
 import shit.zen.utils.misc.ReflectionUtil;
@@ -109,6 +110,10 @@ public class PlayerTabOverlayPatch extends ClientBase {
         } catch (Exception ignored) {
         }
         renderState.set(false);
+        if (EpsilonIsland.INSTANCE != null && EpsilonIsland.INSTANCE.isTabListActive()) {
+            callbackInfo.cancel();
+            return;
+        }
         if (!ZenClient.isReady() || ZenClient.getInstance().getModuleManager() == null) return;
         Watermark watermark = (Watermark) ZenClient.getInstance().getModuleManager().getModule(Watermark.class);
         if (watermark == null || !watermark.isEnabled() || !mc.options.keyPlayerList.isDown()) return;

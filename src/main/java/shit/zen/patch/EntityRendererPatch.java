@@ -9,6 +9,7 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.LivingEntity;
 import shit.zen.ZenClient;
@@ -24,6 +25,11 @@ public class EntityRendererPatch {
             at = @At(At.Type.HEAD)
     )
     public static void onRenderNameTag(EntityRenderer<?> renderer, Entity entity, Component component, PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, CallbackInfo callbackInfo) {
+        EpsilonNoRender noRender = EpsilonNoRender.INSTANCE;
+        if (noRender != null && noRender.isEnabled() && noRender.noNametags.getValue()) {
+            callbackInfo.cancel();
+            return;
+        }
         if (entity instanceof LivingEntity && ZenClient.isReady() && NameTags.INSTANCE != null && NameTags.INSTANCE.isEnabled()) {
             callbackInfo.cancel();
         }
@@ -50,7 +56,9 @@ public class EntityRendererPatch {
         if (EpsilonNoRender.INSTANCE != null && EpsilonNoRender.INSTANCE.isEnabled()) {
             boolean dead = EpsilonNoRender.INSTANCE.noDeadEntities.getValue()
                     && entity instanceof LivingEntity living && living.deathTime > 0;
-            if (dead || EpsilonNoRender.INSTANCE.noEntity(entity.getType())) {
+            boolean falling = EpsilonNoRender.INSTANCE.fallingBlocks.getValue()
+                    && entity instanceof FallingBlockEntity;
+            if (dead || falling || EpsilonNoRender.INSTANCE.noEntity(entity.getType())) {
                 callbackInfo.result = Boolean.FALSE;
                 callbackInfo.cancel();
             }

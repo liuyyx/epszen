@@ -14,7 +14,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import shit.zen.epsilon.manager.RotationManager;
-import shit.zen.epsilon.util.EpsilonFriendManager;
+import shit.zen.epsilon.modules.impl.EpsilonClientSetting;
 import shit.zen.epsilon.util.RotationUtils;
 import shit.zen.epsilon.util.Rot2f;
 import shit.zen.event.EventTarget;
@@ -118,7 +118,8 @@ public class EpsilonMaceAura extends Module {
             if (EpsilonAntiBot.INSTANCE != null && EpsilonAntiBot.INSTANCE.isBot(living)) {
                 continue;
             }
-            if (living instanceof Player player && EpsilonFriendManager.isFriend(player)) {
+            if (living instanceof Player player && EpsilonClientSetting.INSTANCE != null
+                    && EpsilonClientSetting.INSTANCE.isFriendly(player)) {
                 continue;
             }
             if (!isValidType(living)) {

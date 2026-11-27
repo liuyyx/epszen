@@ -15,6 +15,7 @@ import shit.zen.ClientBase;
 import shit.zen.ZenClient;
 import shit.zen.epsilon.gui.GuiTextMetrics;
 import shit.zen.epsilon.util.ColorSetting;
+import shit.zen.epsilon.util.EpsilonI18n;
 import shit.zen.event.impl.GlRenderEvent;
 import shit.zen.event.impl.Render2DEvent;
 import shit.zen.hud.HudElement;
@@ -145,7 +146,7 @@ public class EpsilonHotkey extends HudElement {
                 continue;
             }
 
-            String name = module.getName();
+            String name = EpsilonI18n.moduleName(module);
             String info = showSuffix.getValue() ? normalizeInfo(infoOf(module)) : "";
             float nameWidth = textFont.getWidth(name);
             float suffixWidth = info.isEmpty() ? 0.0f : textFont.getWidth(" " + info);

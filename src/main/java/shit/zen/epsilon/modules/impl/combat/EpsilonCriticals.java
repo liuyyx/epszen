@@ -5,6 +5,7 @@ import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.phys.Vec3;
+import shit.zen.epsilon.modules.impl.movement.EpsilonVelocity;
 import shit.zen.event.EventTarget;
 import shit.zen.event.impl.MotionEvent;
 import shit.zen.event.impl.PacketEvent;
@@ -42,7 +43,7 @@ public class EpsilonCriticals extends Module {
 
         @Override
         public void onAttack() {
-            if (mc.player == null || mc.level == null || !canCrit()) {
+            if (mc.player == null || mc.level == null || !canCrit() || !hasCritTarget()) {
                 return;
             }
             sendCritPackets();
@@ -120,5 +121,14 @@ public class EpsilonCriticals extends Module {
                 && !mc.player.isInWater()
                 && !mc.player.hasEffect(MobEffects.BLINDNESS)
                 && !mc.player.isPassenger();
+    }
+
+    /** Epsilon only injects a crit while Kill Aura holds a target and Velocity
+     *  has no queued attacks of its own. */
+    private boolean hasCritTarget() {
+        EpsilonKillAura killAura = EpsilonKillAura.INSTANCE;
+        EpsilonVelocity velocity = EpsilonVelocity.INSTANCE;
+        return killAura != null && killAura.target != null
+                && velocity != null && velocity.attackQueue == 0;
     }
 }

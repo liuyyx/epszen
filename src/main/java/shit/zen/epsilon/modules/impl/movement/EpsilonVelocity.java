@@ -40,6 +40,8 @@ import shit.zen.settings.impl.BooleanSetting;
 import shit.zen.settings.impl.ModeSetting;
 import shit.zen.settings.impl.NumberSetting;
 import shit.zen.utils.game.RayTraceUtil;
+import shit.zen.epsilon.manager.RotationManager;
+import shit.zen.utils.rotation.RotationHandler;
 import shit.zen.utils.rotation.Rotation;
 
 /**
@@ -111,6 +113,9 @@ public class EpsilonVelocity extends Module {
     private boolean jumpResetFallDamage;
 
     private boolean redelivering;
+
+    /** Exact rotation instance handed to RotationHandler, for ownership checks. */
+    private Rotation submittedRotation;
 
     private final Queue<Packet<ClientGamePacketListener>> packets = new ArrayDeque<>();
     private final Queue<Packet<ClientGamePacketListener>> delayPackets = new ArrayDeque<>();
@@ -331,9 +336,8 @@ public class EpsilonVelocity extends Module {
         }
     }
 
-    /** Replaces Epsilon's highest-priority managed rotation: OpenZen's
-     *  RotationHandler overwrites targetRotation in its own TickEvent listener,
-     *  so the knockback yaw is applied directly to the outgoing motion packet. */
+    /** Mirrors Epsilon's highest-priority managed rotation: submit the knockback
+     *  yaw to the same RotationHandler that drives SilentAim's server view. */
     @EventTarget
     public void onMotion(MotionEvent event) {
         if (!event.isPre() || mc.player == null || mc.level == null || !is(Mode.Reduce)) {
@@ -343,8 +347,12 @@ public class EpsilonVelocity extends Module {
         EpsilonScaffold scaffold = EpsilonScaffold.INSTANCE;
         if (this.sprintQueue >= 1 && (killAura == null || killAura.target == null)
                 && (scaffold == null || !scaffold.isEnabled())) {
-            event.setYaw(this.yaw);
-            event.setPitch(mc.player.getXRot());
+            Rotation rotation = new Rotation(this.yaw, RotationManager.INSTANCE.getPitch());
+            RotationHandler.setTargetRotation(rotation);
+            RotationHandler.isRotating = true;
+            this.submittedRotation = rotation;
+        } else {
+            releaseSubmittedRotation();
         }
     }
 
@@ -471,6 +479,7 @@ public class EpsilonVelocity extends Module {
         this.sprintQueue = 0;
         this.jump = false;
         this.yaw = 0.0f;
+        releaseSubmittedRotation();
     }
 
     private void resetDelayState() {
@@ -543,19 +552,34 @@ public class EpsilonVelocity extends Module {
         }
     }
 
-    /** Vanilla-style hit test against the knockback yaw, not the raw view yaw. */
+    /** Epsilon's RotationManager.getHitResult() is expressed with the same
+     *  server-view rotation RayTraceUtil uses for SilentAim's redirected attack. */
     private Player getAttacker() {
         if (mc.player == null || mc.level == null) {
             return null;
         }
         double range = mc.gameMode != null ? mc.gameMode.getPickRange() : 3.0;
-        HitResult result = RayTraceUtil.rayTraceForEntity(
-                new Rotation(this.yaw, mc.player.getXRot()), range, 0.0f, mc.player, null, false);
+        Rotation view = ownsSubmittedRotation()
+                ? new Rotation(RotationManager.INSTANCE.getYaw(), RotationManager.INSTANCE.getPitch())
+                : new Rotation(this.yaw, RotationManager.INSTANCE.getPitch());
+        HitResult result = RayTraceUtil.rayTraceForEntity(view, range, 0.0f, mc.player, null, false);
         Player attacker = asPlayer(result);
         if (attacker != null) {
             return attacker;
         }
         return asPlayer(mc.hitResult);
+    }
+
+    private boolean ownsSubmittedRotation() {
+        return this.submittedRotation != null && RotationHandler.targetRotation == this.submittedRotation;
+    }
+
+    private void releaseSubmittedRotation() {
+        if (ownsSubmittedRotation()) {
+            RotationHandler.targetRotation = null;
+            RotationHandler.isRotating = false;
+        }
+        this.submittedRotation = null;
     }
 
     private Player asPlayer(HitResult result) {

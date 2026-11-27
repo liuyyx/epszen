@@ -17,6 +17,7 @@ import org.lwjgl.glfw.GLFW;
 
 import shit.zen.epsilon.gui.EpsilonGuiIntegration;
 import shit.zen.epsilon.gui.EpsilonGuiTheme;
+import shit.zen.epsilon.util.EpsilonI18n;
 import shit.zen.render.DrawContext;
 import shit.zen.render.FontPresets;
 import shit.zen.render.FontRenderer;
@@ -90,19 +91,19 @@ public final class EpsilonMainMenuScreen extends Screen {
 
     private EpsilonMainMenuScreen() {
         super(Component.literal("Epsilon Main Menu"));
-        this.entries.add(new MenuEntry("单人游戏", () -> this.minecraft.setScreen(new SelectWorldScreen(this))));
-        this.entries.add(new MenuEntry("多人游戏", () -> this.minecraft.setScreen(
+        this.entries.add(new MenuEntry("epsilon.gui.mainmenu.singleplayer", "单人游戏", () -> this.minecraft.setScreen(new SelectWorldScreen(this))));
+        this.entries.add(new MenuEntry("epsilon.gui.mainmenu.multiplayer", "多人游戏", () -> this.minecraft.setScreen(
                 this.minecraft.options.skipMultiplayerWarning
                         ? new JoinMultiplayerScreen(this)
                         : new SafetyScreen(this))));
-        this.entries.add(new MenuEntry("账号", () -> {
+        this.entries.add(new MenuEntry("epsilon.gui.mainmenu.accounts", "账号", () -> {
             this.hint = ACCOUNT_HINT;
             this.hintUntilMs = Util.getMillis() + HINT_DURATION_MS;
         }));
-        this.entries.add(new MenuEntry("GUI", EpsilonGuiIntegration::openClickGui));
-        this.entries.add(new MenuEntry("选项", () -> this.minecraft.setScreen(
+        this.entries.add(new MenuEntry("epsilon.gui.mainmenu.gui", "GUI", EpsilonGuiIntegration::openClickGui));
+        this.entries.add(new MenuEntry("epsilon.gui.mainmenu.options", "选项", () -> this.minecraft.setScreen(
                 new OptionsScreen(this, this.minecraft.options))));
-        this.entries.add(new MenuEntry("退出游戏", () -> this.minecraft.stop()));
+        this.entries.add(new MenuEntry("epsilon.gui.mainmenu.quit", "退出游戏", () -> this.minecraft.stop()));
     }
 
     @Override
@@ -218,7 +219,7 @@ public final class EpsilonMainMenuScreen extends Screen {
                     refY(ENTRY_TOP_Y[index] + NUMBER_OFFSET_Y, scale),
                     numberScale,
                     withAlpha(mix(TEXT_NUMBER, TEXT_HOVER, 0.5f * entry.hover), reveal));
-            drawScaledString(graphics, entry.title,
+            drawScaledString(graphics, EpsilonI18n.get(entry.key, entry.fallback),
                     refX(ENTRY_LABEL_X[index], scale),
                     refY(ENTRY_TOP_Y[index], scale),
                     labelScale,
@@ -315,12 +316,14 @@ public final class EpsilonMainMenuScreen extends Screen {
     }
 
     private static final class MenuEntry {
-        private final String title;
+        private final String key;
+        private final String fallback;
         private final Runnable action;
         private float hover;
 
-        private MenuEntry(String title, Runnable action) {
-            this.title = title;
+        private MenuEntry(String key, String fallback, Runnable action) {
+            this.key = key;
+            this.fallback = fallback;
             this.action = action;
         }
     }

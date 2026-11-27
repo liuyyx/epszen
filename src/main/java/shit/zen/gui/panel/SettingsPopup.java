@@ -32,10 +32,7 @@ import shit.zen.utils.render.RenderUtil;
  */
 public class SettingsPopup extends ClientBase {
 
-    /** EpsilonGuiTheme 未导出的两项 MD3 色值，与 EpsilonEnumPopup 保持一致。 */
-    private static final Color SHADOW = new Color(0, 0, 0, EpsilonGuiTheme.POPUP_SHADOW_ALPHA);
-    private static final Color SECONDARY_CONTAINER = new Color(74, 68, 88, 236);
-    private static final Color ON_SECONDARY_CONTAINER = new Color(232, 222, 248);
+    // MD3 色值统一由 EpsilonGuiTheme 提供，applyPreset 后随主题更新。
 
     private static final float POPUP_WIDTH = 260.0f;
     private static final float POPUP_BASE_HEIGHT = 200.0f;
@@ -103,12 +100,12 @@ public class SettingsPopup extends ClientBase {
         float effectiveAlpha = this.openAlpha * alpha;
         float slideY = -(1.0f - this.easeOut(this.openAlpha)) * SLIDE_DISTANCE * scale;
         float cardY = popupY + slideY;
-
+        Color shadow = EpsilonGuiTheme.withAlpha(EpsilonGuiTheme.SHADOW, EpsilonGuiTheme.POPUP_SHADOW_ALPHA);
         RenderUtil.drawFilledRect(guiGraphics.pose(), 0.0f, 0.0f, screenWidth, screenHeight,
                 withAlpha(EpsilonGuiTheme.SCRIM, (int) (EpsilonGuiTheme.SCRIM.getAlpha() * effectiveAlpha)));
         RenderUtil.drawShadow(guiGraphics.pose(), popupX, cardY, popupWidth, popupHeight,
                 Math.max(1, Math.round(EpsilonGuiTheme.POPUP_SHADOW_BLUR * scale)),
-                withAlpha(SHADOW, (int) (SHADOW.getAlpha() * effectiveAlpha)));
+                withAlpha(shadow, (int) (shadow.getAlpha() * effectiveAlpha)));
         RenderUtil.drawRoundedRect(guiGraphics.pose(), popupX, cardY, popupWidth, popupHeight,
                 dim(EpsilonGuiTheme.CARD_RADIUS * scale),
                 withAlpha(EpsilonGuiTheme.SURFACE, (int) (EpsilonGuiTheme.SURFACE.getAlpha() * effectiveAlpha)));
@@ -220,7 +217,7 @@ public class SettingsPopup extends ClientBase {
                 float hover = itemHovers.getOrDefault(item, 0.0f);
                 boolean selected = Objects.equals(item, selectedValue);
 
-                Color rowSurface = selected ? SECONDARY_CONTAINER : EpsilonGuiTheme.SURFACE_CONTAINER_HIGH;
+                Color rowSurface = selected ? EpsilonGuiTheme.SECONDARY_CONTAINER : EpsilonGuiTheme.SURFACE_CONTAINER_HIGH;
                 int rowAlpha = (int) ((selected ? rowSurface.getAlpha() : 200.0f * hover) * openFactor * alpha);
                 if (rowAlpha > 0) {
                     RenderUtil.drawRoundedRect(drawContext.getPoseStack(), dropdownX, itemY,
@@ -235,7 +232,7 @@ public class SettingsPopup extends ClientBase {
                             textColor(EpsilonGuiTheme.PRIMARY, alpha * openFactor));
                 }
                 int itemTextColor = selected
-                        ? textColor(ON_SECONDARY_CONTAINER, alpha * openFactor)
+                        ? textColor(EpsilonGuiTheme.ON_SECONDARY_CONTAINER, alpha * openFactor)
                         : textColor(hover > 0.5f ? EpsilonGuiTheme.TEXT_PRIMARY : EpsilonGuiTheme.TEXT_SECONDARY,
                                 alpha * openFactor);
                 float itemTextX = dropdownX + dim(ITEM_PADDING_X * scale) + (selected ? dim(6.0f * scale) : 0.0f);
